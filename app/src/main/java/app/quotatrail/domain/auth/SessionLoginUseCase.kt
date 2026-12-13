@@ -8,6 +8,7 @@ import app.quotatrail.storage.preferences.CurrentAccountSelection
 import app.quotatrail.storage.preferences.CurrentAccountStore
 import app.quotatrail.storage.repository.toDomain
 import app.quotatrail.storage.repository.toEntity
+import app.quotatrail.storage.secure.SecureSessionStore
 import app.quotatrail.domain.model.AccountStatus
 import app.quotatrail.domain.model.LocalAccountId
 import app.quotatrail.domain.model.ProviderAccount
@@ -32,6 +33,8 @@ class SessionLoginUseCase(
     private val snapshotDao: QuotaSnapshotDao,
     private val currentAccountStore: CurrentAccountStore,
     private val clock: Clock = Clock.systemUTC(),
+    /** Lets a repeated login of an already-saved account reuse that account (see importAndPersist). */
+    private val sessionStore: SecureSessionStore? = null,
 ) {
     suspend fun importApiKey(
         providerId: ProviderId,
@@ -111,12 +114,25 @@ class SessionLoginUseCase(
         }
         val snapshot = snapshotResult.getOrThrow()
 
+        // Providers that report an account identity (Claude) let an account added before identities
+        // were recorded pick one up now, unless another saved account already holds it.
+        val identity = snapshot.providerAccountId
+        val accountToSave = if (
+            existing.providerAccountId == null &&
+            identity != null &&
+            accountDao.getByProviderAccountId(existing.providerId.value, identity.value) == null
+        ) {
+            account.copy(providerAccountId = identity)
+        } else {
+            account
+        }
+
         database.withTransaction {
-            accountDao.upsert(account.toEntity())
+            accountDao.upsert(accountToSave.toEntity())
             snapshotDao.insert(snapshot.toEntity())
         }
         // Re-login never changes which account is current.
-        return Result.success(account)
+        return Result.success(accountToSave)
     }
 
     private suspend fun importAndPersist(
@@ -143,8 +159,17 @@ class SessionLoginUseCase(
         }
         val snapshot = snapshotResult.getOrThrow()
 
+        val identity = snapshot.providerAccountId
+        if (identity != null) {
+            val existing = accountDao.getByProviderAccountId(providerId.value, identity.value)?.toDomain()
+            if (existing != null) {
+                adoptIntoExistingAccount(existing, localAccountId, snapshot)?.let { return Result.success(it) }
+            }
+        }
+        val accountToSave = account.copy(providerAccountId = identity ?: account.providerAccountId)
+
         database.withTransaction {
-            accountDao.upsert(account.toEntity())
+            accountDao.upsert(accountToSave.toEntity())
             snapshotDao.insert(snapshot.toEntity())
         }
         // Only the first connected account becomes current; later additions never steal the
@@ -158,7 +183,30 @@ class SessionLoginUseCase(
             )
         }
 
-        return Result.success(account)
+        return Result.success(accountToSave)
+    }
+
+    /**
+     * The same provider account was added again: move the fresh session onto the saved account
+     * (like a re-login) instead of creating a duplicate entry. Returns null when that is not possible,
+     * in which case the caller saves a new account as before.
+     */
+    private suspend fun adoptIntoExistingAccount(
+        existing: ProviderAccount,
+        freshLocalAccountId: LocalAccountId,
+        snapshot: app.quotatrail.domain.quota.QuotaSnapshot,
+    ): ProviderAccount? {
+        val store = sessionStore ?: return null
+        val providerId = existing.providerId.value
+        val freshEnvelope = store.load(providerId, freshLocalAccountId.value) ?: return null
+        store.save(freshEnvelope.copy(localAccountId = existing.localAccountId.value))
+        store.delete(providerId, freshLocalAccountId.value)
+        val updated = existing.copy(status = AccountStatus.Active, updatedAt = clock.instant())
+        database.withTransaction {
+            accountDao.upsert(updated.toEntity())
+            snapshotDao.insert(snapshot.copy(localAccountId = existing.localAccountId).toEntity())
+        }
+        return updated
     }
 
     /**

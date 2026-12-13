@@ -42,7 +42,18 @@ data class HomeTrendQuery(
     val displayKind: QuotaWindowDisplayKind,
     val useModelBucketSum: Boolean,
     val metric: HomeTrendMetric = HomeTrendMetric.Consumption,
+    val range: HomeTrendRange = HomeTrendRange.ThreeDays,
 )
+
+/** Time span of the remaining-quota history chart. Never longer than the retained history. */
+enum class HomeTrendRange(
+    val duration: java.time.Duration,
+    @get:androidx.annotation.StringRes val labelResId: Int,
+) {
+    OneDay(java.time.Duration.ofDays(1), R.string.home_trend_range_1d),
+    ThreeDays(java.time.Duration.ofDays(3), R.string.home_trend_range_3d),
+    SevenDays(java.time.Duration.ofDays(7), R.string.home_trend_range_7d),
+}
 
 enum class HomeTrendMetric {
     Consumption,
@@ -108,6 +119,7 @@ class HomeViewModel(
     private var currentStateLoadJob: Job? = null
     private var pageSelectionJob: Job? = null
     private var trendLoadJob: Job? = null
+    private var trendRange: HomeTrendRange = HomeTrendRange.ThreeDays
     private var manualRefreshSuccessCount = 0
 
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -335,6 +347,7 @@ class HomeViewModel(
                 displaysRemainingPercent = state.trendWindow()?.isOverallSevenDayWindow() == true,
                 points = trendPointsByAccount[state.account?.localAccountId].orEmpty(),
                 comparisonPoints = comparisonTrendPointsByAccount[state.account?.localAccountId].orEmpty(),
+                range = trendRange,
             ),
             loading = if (
                 state.status == CurrentQuotaStatus.Loading &&
@@ -419,6 +432,19 @@ class HomeViewModel(
     private fun CurrentQuotaState.allWindows(): List<QuotaWindow> =
         (listOfNotNull(primaryWindow) + secondaryWindows).distinctBy { it.windowId.value }
 
+    fun selectTrendRange(range: HomeTrendRange) {
+        if (range == trendRange) return
+        trendRange = range
+        currentTrendQuery = currentTrendQuery?.copy(range = range)
+        currentComparisonTrendQuery = currentComparisonTrendQuery?.copy(range = range)
+        trendPointsByAccount.clear()
+        comparisonTrendPointsByAccount.clear()
+        val updatedContent = _uiState.value.copy(trend = _uiState.value.trend.copy(range = range))
+        _uiState.value = updatedContent
+        updateSelectedPagerContent(updatedContent)
+        loadTrend()
+    }
+
     private fun loadTrend() {
         val accountId = currentTrendAccountId
         val query = currentTrendQuery ?: return
@@ -450,6 +476,7 @@ class HomeViewModel(
                     trend = _uiState.value.trend.copy(
                         points = points,
                         comparisonPoints = comparisonPoints,
+                        range = query.range,
                     ),
                 )
                 _uiState.value = updatedContent
@@ -489,6 +516,7 @@ class HomeViewModel(
             } else {
                 HomeTrendMetric.Consumption
             },
+            range = trendRange,
         )
 
     private fun QuotaWindow.trendMetricLabelResId(): Int =

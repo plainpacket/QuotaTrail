@@ -21,6 +21,30 @@ class WidgetLayoutVariantTest {
         assertEquals(2, WidgetLayoutVariant.FourByOne.fieldCapacity)
         assertEquals(3, WidgetLayoutVariant.ThreeByTwo.fieldCapacity)
         assertEquals(4, WidgetLayoutVariant.FourByTwo.fieldCapacity)
+        assertEquals(5, WidgetLayoutVariant.ThreeByThree.fieldCapacity)
+        assertEquals(6, WidgetLayoutVariant.FourByThree.fieldCapacity)
+        assertEquals(7, WidgetLayoutVariant.ThreeByFour.fieldCapacity)
+        assertEquals(8, WidgetLayoutVariant.FourByFour.fieldCapacity)
+        assertEquals(WIDGET_MAX_FIELDS, WidgetLayoutVariant.entries.maxOf { it.fieldCapacity })
+    }
+
+    @Test
+    fun `taller references sit above the box of one row fewer`() {
+        // A 2-row box can reach ~240dp and a 3-row box ~360dp on roomy launchers; the next
+        // reference must stay above those so a widget is never given more rows than it has.
+        assertTrue(WidgetLayoutVariant.FourByThree.referenceSize.height > 240.dp)
+        assertTrue(WidgetLayoutVariant.FourByFour.referenceSize.height > 360.dp)
+    }
+
+    @Test
+    fun `tall widgets draw only the rows their configured fields need`() {
+        assertEquals(2, WidgetLayoutVariant.FourByFour.rowsToDraw(fieldCount = 2))
+        assertEquals(3, WidgetLayoutVariant.FourByFour.rowsToDraw(fieldCount = 6))
+        assertEquals(4, WidgetLayoutVariant.FourByFour.rowsToDraw(fieldCount = 8))
+        assertEquals(2, WidgetLayoutVariant.FourByTwo.rowsToDraw(fieldCount = 1))
+        assertEquals(2, WidgetLayoutVariant.ThreeByFour.rowsToDraw(fieldCount = 3))
+        assertEquals(3, WidgetLayoutVariant.ThreeByFour.rowsToDraw(fieldCount = 4))
+        assertEquals(4, WidgetLayoutVariant.ThreeByFour.rowsToDraw(fieldCount = 7))
     }
 
     @Test

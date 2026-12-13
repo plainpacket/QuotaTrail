@@ -64,6 +64,19 @@ internal data class WidgetConfigurationScreenState(
         return copy(slots = mutable.take(WIDGET_MAX_FIELDS))
     }
 
+    val canAddSlot: Boolean get() = slots.size < WIDGET_MAX_FIELDS
+
+    fun addSlot(): WidgetConfigurationScreenState =
+        if (canAddSlot) copy(slots = slots + EMPTY_SLOT) else this
+
+    /** Slots past the initial ones are removed outright; the initial ones are only emptied. */
+    fun removeSlot(index: Int): WidgetConfigurationScreenState =
+        if (index >= WIDGET_INITIAL_SLOTS && index < slots.size) {
+            copy(slots = slots.filterIndexed { i, _ -> i != index })
+        } else {
+            replaceSlot(index, null)
+        }
+
     companion object {
         private val EMPTY_SLOT = WidgetSlotConfiguration("", "", "")
     }
@@ -114,7 +127,15 @@ internal fun WidgetConfigurationRoute(
                 state = currentState.replaceSlot(index, slot.copy(windowId = windowId))
             }
         },
-        onSlotCleared = { index -> state = currentState.replaceSlot(index, null) },
+        onSlotCleared = { index ->
+            state = currentState.removeSlot(index)
+            if (index >= WIDGET_INITIAL_SLOTS) expandedSlot = -1
+        },
+        onSlotAdded = {
+            val updated = currentState.addSlot()
+            state = updated
+            expandedSlot = updated.slots.lastIndex
+        },
         onCancel = onCancel,
         onSave = {
             isSaving = true
@@ -145,6 +166,7 @@ private fun WidgetConfigurationScreen(
     onAccountSelected: (Int, ProviderAccount) -> Unit,
     onWindowSelected: (Int, String) -> Unit,
     onSlotCleared: (Int) -> Unit,
+    onSlotAdded: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -163,7 +185,7 @@ private fun WidgetConfigurationScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            repeat(WIDGET_MAX_FIELDS) { index ->
+            state.slots.indices.forEach { index ->
                 SlotEditor(
                     index = index,
                     state = state,
@@ -174,6 +196,22 @@ private fun WidgetConfigurationScreen(
                     onClear = { onSlotCleared(index) },
                 )
             }
+            if (state.canAddSlot) {
+                TextButton(onClick = onSlotAdded, enabled = !isSaving) {
+                    Text(
+                        stringResource(
+                            R.string.widget_config_add_slot,
+                            state.slots.size + 1,
+                            WIDGET_MAX_FIELDS,
+                        ),
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.widget_config_size_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -274,7 +312,9 @@ private fun SlotEditor(
                         )
                     }
                 }
-                if (slot != null) {
+                if (index >= WIDGET_INITIAL_SLOTS) {
+                    TextButton(onClick = onClear) { Text(stringResource(R.string.widget_config_remove_slot)) }
+                } else if (slot != null) {
                     TextButton(onClick = onClear) { Text(stringResource(R.string.widget_config_clear_slot)) }
                 }
             }

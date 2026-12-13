@@ -15,16 +15,16 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class RetentionPreferencesTest {
     @Test
-    fun `default retention preference is thirty days`() = runTest {
+    fun `retention is fixed at seven days`() = runTest {
         val preferences = preferences("retention-default-test.preferences_pb")
 
-        assertEquals(RetentionPreference.ThirtyDays, preferences.retentionPreference())
+        assertEquals(RetentionPreference.SevenDays, preferences.retentionPreference())
     }
 
     @Test
-    fun `reads persisted retention preference`() = runTest {
+    fun `a longer retention saved by an older version is ignored`() = runTest {
         val preferences = preferences("retention-persisted-test.preferences_pb")
-        preferences.updateRetentionPreference(RetentionPreference.SevenDays)
+        preferences.updateRetentionPreference(RetentionPreference.Forever)
 
         assertEquals(RetentionPreference.SevenDays, preferences.retentionPreference())
     }

@@ -101,6 +101,7 @@ import app.quotatrail.providers.zaibalance.auth.ZaiBalanceSessionImporter
 import app.quotatrail.providers.zaibalance.network.ZaiBalanceClient
 import app.quotatrail.providers.claude.ClaudeRefreshProvider
 import app.quotatrail.providers.claude.auth.ClaudeSessionImporter
+import app.quotatrail.providers.claude.auth.ClaudeSignInExpiryReader
 import app.quotatrail.providers.claude.network.ClaudeUsageClient
 import app.quotatrail.providers.antigravity.AntigravityRefreshProvider
 import app.quotatrail.providers.antigravity.auth.AntigravitySessionImporter
@@ -467,6 +468,7 @@ class ApplicationGraph private constructor(
                             clock = clock,
                             currencyPreferenceReader = currencyPreferences,
                             exchangeRateReader = exchangeRateRepository,
+                            signInExpiryReader = ClaudeSignInExpiryReader(sessionStore),
                         ),
                     ),
                 ),
@@ -577,6 +579,7 @@ class ApplicationGraph private constructor(
                 snapshotDao = database.quotaSnapshotDao(),
                 currentAccountStore = currentAccountPreferences,
                 clock = clock,
+                sessionStore = sessionStore,
             )
             val codexDeviceCodeClient = CodexDeviceCodeClient(httpClient)
             val codexDeviceCodeLoginUseCase = CodexDeviceCodeLoginUseCase(

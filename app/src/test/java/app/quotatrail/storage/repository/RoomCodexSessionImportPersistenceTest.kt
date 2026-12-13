@@ -224,6 +224,65 @@ class RoomCodexSessionImportPersistenceTest {
         }
     }
 
+    @Test
+    fun `two members of one workspace are saved as separate accounts`() = runTest {
+        withPersistence { database, _, _, persistence ->
+            val alice = persistence.save(
+                account = account("local-alice", "ws-1|user:alice", "alice@example.com"),
+                sessionEnvelope = envelope(localAccountId = "local-alice"),
+                snapshot = snapshot(localAccountId = "local-alice"),
+            )
+            val bob = persistence.save(
+                account = account("local-bob", "ws-1|user:bob", "bob@example.com"),
+                sessionEnvelope = envelope(localAccountId = "local-bob"),
+                snapshot = snapshot(localAccountId = "local-bob"),
+            )
+
+            assertEquals(LocalAccountId("local-alice"), alice.account.localAccountId)
+            assertEquals(LocalAccountId("local-bob"), bob.account.localAccountId)
+            assertEquals(2, database.providerAccountDao().listByProvider("codex").size)
+        }
+    }
+
+    @Test
+    fun `legacy workspace-only account is upgraded by its owner but not taken by a coworker`() = runTest {
+        withPersistence { database, _, _, persistence ->
+            persistence.save(
+                account = account("local-legacy", "ws-1", "alice@example.com"),
+                sessionEnvelope = envelope(localAccountId = "local-legacy"),
+                snapshot = snapshot(localAccountId = "local-legacy"),
+            )
+
+            val coworker = persistence.save(
+                account = account("local-bob", "ws-1|user:bob", "bob@example.com"),
+                sessionEnvelope = envelope(localAccountId = "local-bob"),
+                snapshot = snapshot(localAccountId = "local-bob"),
+            )
+            assertEquals(LocalAccountId("local-bob"), coworker.account.localAccountId)
+
+            val owner = persistence.save(
+                account = account("local-new", "ws-1|user:alice", "alice@example.com"),
+                sessionEnvelope = envelope(localAccountId = "local-new"),
+                snapshot = snapshot(localAccountId = "local-new"),
+            )
+            assertEquals(LocalAccountId("local-legacy"), owner.account.localAccountId)
+            assertEquals(
+                "ws-1|user:alice",
+                database.providerAccountDao().getById("local-legacy")!!.providerAccountId,
+            )
+            assertEquals(2, database.providerAccountDao().listByProvider("codex").size)
+        }
+    }
+
+    private fun account(localAccountId: String, identity: String, email: String): ProviderAccount =
+        ProviderAccount.createNew(
+            localAccountId = LocalAccountId(localAccountId),
+            providerId = ProviderId("codex"),
+            providerAccountId = ProviderAccountId(identity),
+            displayName = email,
+            now = Instant.parse("2026-05-23T12:00:00Z"),
+        )
+
     private suspend fun withPersistence(
         sessionStore: SecureSessionStore = FakeSecureSessionStore(),
         currentAccountStore: CurrentAccountStore? = null,

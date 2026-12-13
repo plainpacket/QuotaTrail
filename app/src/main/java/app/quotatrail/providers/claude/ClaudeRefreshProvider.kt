@@ -15,8 +15,10 @@ import app.quotatrail.providers.common.auth.OAuthTokenClient
 import app.quotatrail.sync.ProviderRefreshResult
 import app.quotatrail.sync.RefreshProvider
 import java.time.Instant
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.time.Clock
 
@@ -108,6 +110,18 @@ class ClaudeRefreshProvider(
                 QuotaError.AuthRequired(httpStatus = null, diagnosticsDigest = "claude_refresh_token_missing"),
             )
 
+        // Claude rotates the refresh token on every use. If this coroutine were cancelled (WorkManager
+        // stopping the worker, the user leaving the screen) after the server rotated the token but
+        // before the new one was saved, the stored token would already be spent and the next refresh
+        // would fail with invalid_grant, forcing a new sign-in. Finish the exchange and the save.
+        return withContext(NonCancellable) { refreshAndPersistLocked(refreshToken, session, previous) }
+    }
+
+    private suspend fun refreshAndPersistLocked(
+        refreshToken: String,
+        session: ClaudeSessionPayload,
+        previous: ProviderSessionEnvelope,
+    ): SessionRefreshResult {
         return when (val refreshed = tokenRefresher(refreshToken)) {
             is OAuthTokenClient.Result.Failure -> SessionRefreshResult.Failure(
                 // Anthropic's edge can return 403 for bot/WAF policy before evaluating the grant.

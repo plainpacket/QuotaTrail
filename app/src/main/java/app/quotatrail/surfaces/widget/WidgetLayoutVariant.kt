@@ -10,35 +10,47 @@ enum class WidgetLayoutVariant(
      * rendered sizes of each cell span — not the declared minimums. A 3-column box on a typical
      * launcher is ~250-280dp wide, so the 4-column references sit well above that (300dp) to avoid
      * a roomy 3-column widget being matched to a 4-column layout. Likewise a 1-row box is ~100dp
-     * tall, so the 2-row references sit at 150dp.
+     * tall and each extra row adds ~100-120dp (2 rows ~200-240dp, 3 rows ~300-360dp, 4 rows
+     * ~400-480dp), so the 2/3/4-row references sit at 150/270/390dp: just above the largest box
+     * of the row count below.
      */
     val referenceSize: DpSize,
-    /** 该尺寸最多展示的字段数（按供应商天然顺序取前 N 个）。 */
+    /** Number of field rows below the header (wide) or including the header row (narrow). */
+    val rows: Int,
+    /** Maximum number of fields this size shows, taken in configured order. */
     val fieldCapacity: Int,
 ) {
-    ThreeByOne(DpSize(width = 180.dp, height = 60.dp), fieldCapacity = 1),
-    FourByOne(DpSize(width = 300.dp, height = 60.dp), fieldCapacity = 2),
-    ThreeByTwo(DpSize(width = 180.dp, height = 150.dp), fieldCapacity = 3),
-    FourByTwo(DpSize(width = 300.dp, height = 150.dp), fieldCapacity = 4);
+    ThreeByOne(DpSize(width = 180.dp, height = 60.dp), rows = 1, fieldCapacity = 1),
+    FourByOne(DpSize(width = 300.dp, height = 60.dp), rows = 1, fieldCapacity = 2),
+    ThreeByTwo(DpSize(width = 180.dp, height = 150.dp), rows = 2, fieldCapacity = 3),
+    FourByTwo(DpSize(width = 300.dp, height = 150.dp), rows = 2, fieldCapacity = 4),
+    ThreeByThree(DpSize(width = 180.dp, height = 270.dp), rows = 3, fieldCapacity = 5),
+    FourByThree(DpSize(width = 300.dp, height = 270.dp), rows = 3, fieldCapacity = 6),
+    ThreeByFour(DpSize(width = 180.dp, height = 390.dp), rows = 4, fieldCapacity = 7),
+    FourByFour(DpSize(width = 300.dp, height = 390.dp), rows = 4, fieldCapacity = 8);
+
+    val isWide: Boolean get() = referenceSize.width >= WIDE_THRESHOLD
 
     companion object {
-        /** SizeMode.Responsive 的参考集合——每个变体一个。 */
+        /** Reference set for SizeMode.Responsive: one per variant. */
         val referenceSizes: Set<DpSize> = entries.map { it.referenceSize }.toSet()
 
-        // 阈值落在窄(180dp)与宽(300dp)参考宽度之间、短(60dp)与高(150dp)参考高度之间，
-        // 使 fromSize() 能把每个参考尺寸还原回它自己的变体。
+        // Thresholds sit between neighbouring reference widths/heights so fromSize() maps every
+        // reference size back to its own variant.
         private val WIDE_THRESHOLD = 250.dp
-        private val TALL_THRESHOLD = 110.dp
+        private val TWO_ROW_THRESHOLD = 110.dp
+        private val THREE_ROW_THRESHOLD = 210.dp
+        private val FOUR_ROW_THRESHOLD = 330.dp
 
         fun fromSize(size: DpSize): WidgetLayoutVariant {
             val wide = size.width >= WIDE_THRESHOLD
-            val tall = size.height >= TALL_THRESHOLD
-            return when {
-                wide && tall -> FourByTwo
-                wide && !tall -> FourByOne
-                !wide && tall -> ThreeByTwo
-                else -> ThreeByOne
+            val rows = when {
+                size.height >= FOUR_ROW_THRESHOLD -> 4
+                size.height >= THREE_ROW_THRESHOLD -> 3
+                size.height >= TWO_ROW_THRESHOLD -> 2
+                else -> 1
             }
+            return entries.first { it.rows == rows && (it.referenceSize.width >= WIDE_THRESHOLD) == wide }
         }
     }
 }

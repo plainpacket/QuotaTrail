@@ -3,6 +3,7 @@ package app.quotatrail.storage.repository
 import androidx.room.withTransaction
 import app.quotatrail.storage.local.db.QuotaTrailDatabase
 import app.quotatrail.domain.settings.RetentionPreference
+import app.quotatrail.domain.quota.QuotaHistoryPolicy
 import java.time.Duration
 import java.time.Instant
 
@@ -27,15 +28,13 @@ class RetentionPolicy private constructor(
     }
 
     companion object {
+        /**
+         * History is always limited to [QuotaHistoryPolicy.RETENTION]. Longer preferences saved by
+         * older versions are capped so phones never keep more than the chart can show.
+         */
+        @Suppress("UNUSED_PARAMETER")
         fun forPreference(preference: RetentionPreference): RetentionPolicy =
-            RetentionPolicy(
-                retention = when (preference) {
-                    RetentionPreference.SevenDays -> Duration.ofDays(7)
-                    RetentionPreference.ThirtyDays -> Duration.ofDays(30)
-                    RetentionPreference.NinetyDays -> Duration.ofDays(90)
-                    RetentionPreference.Forever -> null
-                },
-            )
+            RetentionPolicy(retention = QuotaHistoryPolicy.RETENTION)
     }
 }
 

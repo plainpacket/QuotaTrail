@@ -6,7 +6,7 @@ This repository is a least-privilege Android build for viewing only Claude and C
 usage. It is derived from the current QuotaTrail main branch. It is not an official OpenAI or Anthropic app and has
 not received an independent professional security audit.
 
-The package ID is `app.quotatrail.safe`, the visible name is `QuotaTrail`, and upstream
+The package ID is `app.quotatrail` (debug builds: `app.quotatrail.debug`), the visible name is `QuotaTrail`, and upstream
 APK self-updates are intentionally disabled. Future APKs must be rebuilt from reviewed source and
 signed with the same private key.
 

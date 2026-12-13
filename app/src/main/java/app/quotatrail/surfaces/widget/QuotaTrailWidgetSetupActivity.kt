@@ -126,9 +126,12 @@ class QuotaTrailWidgetSetupActivity : ComponentActivity() {
                     ),
                 )
             }
-            val editableSlots = configuredSlots + List(WIDGET_MAX_FIELDS - configuredSlots.size) {
-                WidgetSlotConfiguration("", "", "")
-            }
+            // Start with two slot editors (or as many as are already configured); the user adds
+            // more from the configuration screen, up to WIDGET_MAX_FIELDS.
+            val editableSlots = configuredSlots +
+                List((WIDGET_INITIAL_SLOTS - configuredSlots.size).coerceAtLeast(0)) {
+                    WidgetSlotConfiguration("", "", "")
+                }
 
             WidgetConfigurationScreenState(
                 accounts = selectableAccounts,

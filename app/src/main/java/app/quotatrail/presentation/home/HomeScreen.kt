@@ -114,6 +114,7 @@ fun HomeRoute(
         onRefreshClick = viewModel::refreshNow,
         onAccountPageSelected = viewModel::selectAccountPage,
         onLoginClick = onLoginClick,
+        onTrendRangeSelected = viewModel::selectTrendRange,
     )
 }
 
@@ -126,6 +127,7 @@ fun HomeScreen(
     onRefreshClick: () -> Unit = {},
     onAccountPageSelected: (Int) -> Unit = {},
     onLoginClick: () -> Unit = {},
+    onTrendRangeSelected: (HomeTrendRange) -> Unit = {},
 ) {
     // Pull-to-refresh refreshes only the visible account page (the Account screen refreshes all).
     val pullState = rememberPullToRefreshState()
@@ -169,6 +171,7 @@ fun HomeScreen(
                     pageIndex = pageIndex,
                     onRefreshClick = onRefreshClick,
                     onLoginClick = onLoginClick,
+                    onTrendRangeSelected = onTrendRangeSelected,
                 )
             }
         }
@@ -183,6 +186,7 @@ private fun HomeDashboardPage(
     pageIndex: Int,
     onRefreshClick: () -> Unit,
     onLoginClick: () -> Unit,
+    onTrendRangeSelected: (HomeTrendRange) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -214,7 +218,7 @@ private fun HomeDashboardPage(
                     quotaCards = uiState.quotaCards,
                 )
                 HomeAccountTrailBand(uiState = uiState)
-                HomeTrendCard(trend = uiState.trend)
+                HomeTrendCard(trend = uiState.trend, onRangeSelected = onTrendRangeSelected)
             } else {
                 uiState.loading?.let { loading ->
                     HomeLoadingCard(loading = loading)

@@ -6,7 +6,10 @@ import app.quotatrail.storage.preferences.CurrentAccountSelection
 import app.quotatrail.storage.preferences.CurrentAccountStore
 import app.quotatrail.domain.model.LocalAccountId
 import app.quotatrail.domain.model.ProviderAccount
+import app.quotatrail.domain.model.ProviderAccountId
 import app.quotatrail.domain.model.ProviderId
+import app.quotatrail.storage.secure.FakeSecureSessionStore
+import app.quotatrail.storage.secure.ProviderSessionEnvelope
 import app.quotatrail.domain.model.SnapshotId
 import app.quotatrail.domain.quota.QuotaSnapshot
 import app.quotatrail.domain.quota.QuotaSnapshotSource
@@ -17,6 +20,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,10 +140,75 @@ class SessionLoginUseCaseTest {
         }
     }
 
+    // --- account identity (Claude-style OAuth) ----------------------------------------------
+
+    @Test
+    fun `adding an account that is already saved reuses it instead of creating a duplicate`() = runTest {
+        val sessionStore = FakeSecureSessionStore()
+        val identityImporter = IdentityImporter(sessionStore, identity = "account:a|org:o")
+        withUseCase(initialSelection = null, importer = identityImporter, sessionStore = sessionStore) { useCase, _, database ->
+            val first = useCase.importOAuthPkce(providerId, "Claude", "code", "verifier", "uri").getOrThrow()
+            val second = useCase.importOAuthPkce(providerId, "Claude", "code", "verifier", "uri").getOrThrow()
+
+            assertEquals(first.localAccountId, second.localAccountId)
+            assertEquals(1, database.providerAccountDao().listByProvider(providerId.value).size)
+            assertEquals("account:a|org:o", database.providerAccountDao().getById(first.localAccountId.value)!!.providerAccountId)
+            assertNotNull(sessionStore.load(providerId.value, first.localAccountId.value))
+            assertEquals(1, sessionStore.count())
+        }
+    }
+
+    @Test
+    fun `different accounts with identities stay separate`() = runTest {
+        val sessionStore = FakeSecureSessionStore()
+        val importer = IdentityImporter(sessionStore, identity = "account:a")
+        withUseCase(initialSelection = null, importer = importer, sessionStore = sessionStore) { useCase, _, database ->
+            useCase.importOAuthPkce(providerId, "Claude", "code", "verifier", "uri").getOrThrow()
+            importer.identity = "account:b"
+            useCase.importOAuthPkce(providerId, "Claude", "code", "verifier", "uri").getOrThrow()
+
+            assertEquals(2, database.providerAccountDao().listByProvider(providerId.value).size)
+        }
+    }
+
+    private inner class IdentityImporter(
+        private val sessionStore: FakeSecureSessionStore,
+        var identity: String,
+    ) : SessionImporter {
+        override suspend fun importFromApiKey(apiKey: String, account: ProviderAccount, apiBaseUrl: String?) =
+            Result.failure<QuotaSnapshot>(UnsupportedOperationException())
+
+        override suspend fun importFromCookie(cookieJson: String, account: ProviderAccount) =
+            Result.failure<QuotaSnapshot>(UnsupportedOperationException())
+
+        override suspend fun importFromOAuthPkce(
+            code: String,
+            verifier: String,
+            redirectUri: String,
+            account: ProviderAccount,
+        ): Result<QuotaSnapshot> {
+            sessionStore.save(
+                ProviderSessionEnvelope(
+                    providerId = providerId.value,
+                    localAccountId = account.localAccountId.value,
+                    providerAccountId = identity,
+                    schemaVersion = 1,
+                    payloadCiphertext = byteArrayOf(1),
+                    payloadNonce = byteArrayOf(2),
+                    createdAt = fixedClock.instant().toString(),
+                    updatedAt = fixedClock.instant().toString(),
+                ),
+            )
+            return Result.success(snapshot(account.localAccountId).copy(providerAccountId = ProviderAccountId(identity)))
+        }
+    }
+
     // --- helpers ----------------------------------------------------------------------------
 
     private suspend fun withUseCase(
         initialSelection: CurrentAccountSelection?,
+        importer: SessionImporter = successImporter,
+        sessionStore: FakeSecureSessionStore? = null,
         block: suspend (SessionLoginUseCase, RecordingCurrentAccountStore, QuotaTrailDatabase) -> Unit,
     ) {
         val database = Room.inMemoryDatabaseBuilder(
@@ -147,7 +216,7 @@ class SessionLoginUseCaseTest {
             QuotaTrailDatabase::class.java,
         ).build()
         val store = RecordingCurrentAccountStore(initialSelection)
-        val router = SessionImportRouter(mapOf(providerId to successImporter))
+        val router = SessionImportRouter(mapOf(providerId to importer))
         val useCase = SessionLoginUseCase(
             importRouter = router,
             database = database,
@@ -155,6 +224,7 @@ class SessionLoginUseCaseTest {
             snapshotDao = database.quotaSnapshotDao(),
             currentAccountStore = store,
             clock = fixedClock,
+            sessionStore = sessionStore,
         )
         try {
             block(useCase, store, database)

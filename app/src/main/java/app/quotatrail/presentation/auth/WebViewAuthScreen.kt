@@ -142,6 +142,7 @@ fun WebViewAuthScreen(
     var isVerifying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val verificationFailed = stringResource(R.string.auth_verification_failed)
+    val differentAccount = stringResource(R.string.auth_relogin_different_account)
     val scope = rememberCoroutineScope()
 
     // Single-shot guard so cookie/redirect callbacks fire the import exactly once.
@@ -160,7 +161,13 @@ fun WebViewAuthScreen(
             } else {
                 consumed = false
                 isVerifying = false
-                errorMessage = verificationFailed
+                errorMessage = if (
+                    result.exceptionOrNull() is app.quotatrail.providers.claude.auth.ClaudeAccountMismatchException
+                ) {
+                    differentAccount
+                } else {
+                    verificationFailed
+                }
             }
         }
     }

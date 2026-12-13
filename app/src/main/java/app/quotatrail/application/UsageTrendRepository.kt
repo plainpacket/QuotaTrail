@@ -5,6 +5,7 @@ import app.quotatrail.storage.local.dao.QuotaSnapshotDao
 import app.quotatrail.storage.preferences.CurrentAccountReader
 import app.quotatrail.storage.repository.toDomain
 import app.quotatrail.domain.model.LocalAccountId
+import app.quotatrail.domain.quota.QuotaHistoryPolicy
 import app.quotatrail.domain.quota.QuotaSnapshot
 import app.quotatrail.domain.quota.QuotaWindow
 import app.quotatrail.domain.quota.QuotaWindowAvailability
@@ -32,7 +33,7 @@ internal class UsageTrendRepository(
 
         val now = clock.instant()
         val trendWindow = if (query.metric == HomeTrendMetric.RemainingPercent) {
-            REMAINING_PERCENT_WINDOW
+            minOf(query.range.duration, QuotaHistoryPolicy.RETENTION)
         } else {
             CONSUMPTION_WINDOW
         }
@@ -45,7 +46,7 @@ internal class UsageTrendRepository(
             .sortedBy { it.fetchedAt }
 
         return if (query.metric == HomeTrendMetric.RemainingPercent) {
-            hourlyRemainingPercentPoints(snapshots, query.windowId, windowStart, now)
+            remainingPercentPoints(snapshots, query.windowId, windowStart, now)
         } else if (query.useModelBucketSum) {
             modelBucketSumPoints(snapshots, windowStart, now)
         } else {
@@ -53,7 +54,11 @@ internal class UsageTrendRepository(
         }
     }
 
-    private fun hourlyRemainingPercentPoints(
+    /**
+     * One point per stored check. Rows written before the 20-second slot key existed may still hold
+     * several checks in one slot, so only the latest check of each slot is kept here as well.
+     */
+    private fun remainingPercentPoints(
         snapshots: List<QuotaSnapshot>,
         windowId: String,
         windowStart: Instant,
@@ -66,20 +71,14 @@ internal class UsageTrendRepository(
                         it.availability == QuotaWindowAvailability.Depleted)
             } ?: return@mapNotNull null
             val remainingPercent = window.remainingPercent ?: return@mapNotNull null
-            val bucketIndex = Duration.between(windowStart, snapshot.fetchedAt)
-                .toHours()
-                .toInt()
-                .coerceIn(0, REMAINING_PERCENT_BUCKET_COUNT - 1)
-            bucketIndex to remainingPercent.toDouble()
-        }.groupBy(keySelector = { it.first }, valueTransform = { it.second })
+            snapshot.fetchedAt to remainingPercent.toDouble()
+        }.groupBy { (fetchedAt, _) -> QuotaHistoryPolicy.recordingSlot(fetchedAt) }
             .toSortedMap()
-            .map { (bucketIndex, values) ->
-                val capturedAt = windowStart
-                    .plus(Duration.ofHours(bucketIndex.toLong()))
-                    .plus(Duration.ofMinutes(30))
+            .map { (_, checks) ->
+                val (capturedAt, remainingPercent) = checks.maxBy { it.first }
                 HomeTrendPointUi(
                     capturedAt = capturedAt,
-                    usageValue = values.average().coerceIn(0.0, 100.0),
+                    usageValue = remainingPercent.coerceIn(0.0, 100.0),
                     xPositionInWindow = capturedAt.positionInTrendWindow(windowStart, now),
                 )
             }
@@ -157,8 +156,6 @@ internal class UsageTrendRepository(
     }
 
     private companion object {
-        const val REMAINING_PERCENT_BUCKET_COUNT = 72
         val CONSUMPTION_WINDOW: Duration = Duration.ofHours(24)
-        val REMAINING_PERCENT_WINDOW: Duration = Duration.ofHours(REMAINING_PERCENT_BUCKET_COUNT.toLong())
     }
 }

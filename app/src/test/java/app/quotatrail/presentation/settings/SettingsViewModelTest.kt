@@ -69,21 +69,21 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `retention default is 30 days`() {
+    fun `retention is fixed at 7 days`() {
         val uiState = viewModel.uiState.value
 
-        assertEquals(SettingsRetentionOption.ThirtyDays, uiState.data.retention)
-        assertEquals(30, uiState.data.retention.days)
+        assertEquals(SettingsRetentionOption.SevenDays, uiState.data.retention)
+        assertEquals(7, uiState.data.retention.days)
     }
 
     @Test
-    fun `loading settings uses persisted retention preference`() = runTest {
+    fun `a longer retention saved by an older version is shown as the enforced 7 days`() = runTest {
         val viewModel = SettingsViewModel(retentionPreferenceStore = RecordingRetentionPreferenceStore(RetentionPreference.Forever))
 
         viewModel.loadSettings()
         runCurrent()
 
-        assertEquals(SettingsRetentionOption.Forever, viewModel.uiState.value.data.retention)
+        assertEquals(SettingsRetentionOption.SevenDays, viewModel.uiState.value.data.retention)
     }
 
     @Test
@@ -248,10 +248,10 @@ class SettingsViewModelTest {
             retentionPreferenceStore = ThrowingRetentionPreferenceStore(IllegalStateException("store failed")),
         )
 
-        viewModel.updateRetention(SettingsRetentionOption.SevenDays)
+        viewModel.updateRetention(SettingsRetentionOption.ThirtyDays)
         runCurrent()
 
-        assertEquals(SettingsRetentionOption.ThirtyDays, viewModel.uiState.value.data.retention)
+        assertEquals(SettingsRetentionOption.SevenDays, viewModel.uiState.value.data.retention)
     }
 
     @Test

@@ -100,8 +100,14 @@ internal fun QuotaTrailWidgetContent(
                 else -> when (layoutVariant) {
                     WidgetLayoutVariant.ThreeByOne -> ThreeByOneContent(context, state)
                     WidgetLayoutVariant.FourByOne -> FourByOneContent(context, state)
-                    WidgetLayoutVariant.ThreeByTwo -> ThreeByTwoContent(context, state)
-                    WidgetLayoutVariant.FourByTwo -> FourByTwoContent(context, state)
+                    WidgetLayoutVariant.ThreeByTwo,
+                    WidgetLayoutVariant.ThreeByThree,
+                    WidgetLayoutVariant.ThreeByFour,
+                    -> NarrowGridContent(context, state, layoutVariant)
+                    WidgetLayoutVariant.FourByTwo,
+                    WidgetLayoutVariant.FourByThree,
+                    WidgetLayoutVariant.FourByFour,
+                    -> WideGridContent(context, state, layoutVariant)
                 }
             }
         }
@@ -178,10 +184,26 @@ private fun FourByOneContent(context: Context, state: WidgetQuotaState) {
     }
 }
 
-// ---------- 3×2：左上头部 + 3 字段，轻分隔（短·低对比·内缩，向 4×1 语言靠拢） ----------
+/**
+ * Rows to draw for a multi-row variant. Two-row sizes always keep their familiar 2-row grid; taller
+ * sizes add rows only as configured fields need them, so a large widget with few slots shows
+ * roomier cells instead of a column of "no more fields" hints.
+ */
+internal fun WidgetLayoutVariant.rowsToDraw(fieldCount: Int): Int {
+    val neededRows = if (isWide) {
+        (fieldCount + 1) / 2
+    } else {
+        // The first narrow row holds the header next to one field; later rows hold two.
+        1 + fieldCount / 2
+    }
+    return neededRows.coerceIn(minOf(2, rows), rows)
+}
+
+// ---------- Narrow (3 columns): header + 1 field on the first row, then 2 fields per row ----------
 @Composable
-private fun ThreeByTwoContent(context: Context, state: WidgetQuotaState) {
-    val fields = state.displayedFields(WidgetLayoutVariant.ThreeByTwo)
+private fun NarrowGridContent(context: Context, state: WidgetQuotaState, variant: WidgetLayoutVariant) {
+    val fields = state.displayedFields(variant)
+    val rows = variant.rowsToDraw(fields.size)
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(
             modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
@@ -191,43 +213,41 @@ private fun ThreeByTwoContent(context: Context, state: WidgetQuotaState) {
             SoftColumnDivider()
             GridFieldCell(context, fields.getOrNull(0), GlanceModifier.defaultWeight(), stacked = true)
         }
-        SoftRowDivider()
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            GridFieldCell(context, fields.getOrNull(1), GlanceModifier.defaultWeight(), stacked = true)
-            SoftColumnDivider()
-            GridFieldCell(context, fields.getOrNull(2), GlanceModifier.defaultWeight(), stacked = true)
+        for (row in 1 until rows) {
+            val first = 1 + (row - 1) * 2
+            SoftRowDivider()
+            Row(
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+            ) {
+                GridFieldCell(context, fields.getOrNull(first), GlanceModifier.defaultWeight(), stacked = true)
+                SoftColumnDivider()
+                GridFieldCell(context, fields.getOrNull(first + 1), GlanceModifier.defaultWeight(), stacked = true)
+            }
         }
     }
 }
 
-// ---------- 4×2：整行头部 + 2×2 字段，轻分隔 ----------
+// ---------- Wide (4 columns): full-width header + 2 fields per row ----------
 @Composable
-private fun FourByTwoContent(context: Context, state: WidgetQuotaState) {
-    val fields = state.displayedFields(WidgetLayoutVariant.FourByTwo)
+private fun WideGridContent(context: Context, state: WidgetQuotaState, variant: WidgetLayoutVariant) {
+    val fields = state.displayedFields(variant)
+    val rows = variant.rowsToDraw(fields.size)
     Column(modifier = GlanceModifier.fillMaxSize()) {
         // Grid uses a small outer inset to fill, but the header sits in the top rounded corners,
         // so give it extra horizontal + top inset to keep account/status inside the card.
         WidgetHeaderRow(context, state, GlanceModifier.padding(horizontal = 8.dp).padding(top = 6.dp))
         Spacer(GlanceModifier.height(6.dp))
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            GridFieldCell(context, fields.getOrNull(0), GlanceModifier.defaultWeight())
-            SoftColumnDivider()
-            GridFieldCell(context, fields.getOrNull(1), GlanceModifier.defaultWeight())
-        }
-        SoftRowDivider()
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
-            verticalAlignment = Alignment.Vertical.CenterVertically,
-        ) {
-            GridFieldCell(context, fields.getOrNull(2), GlanceModifier.defaultWeight())
-            SoftColumnDivider()
-            GridFieldCell(context, fields.getOrNull(3), GlanceModifier.defaultWeight())
+        for (row in 0 until rows) {
+            if (row > 0) SoftRowDivider()
+            Row(
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+            ) {
+                GridFieldCell(context, fields.getOrNull(row * 2), GlanceModifier.defaultWeight())
+                SoftColumnDivider()
+                GridFieldCell(context, fields.getOrNull(row * 2 + 1), GlanceModifier.defaultWeight())
+            }
         }
     }
 }
@@ -651,15 +671,26 @@ private fun WidgetLayoutVariant.horizontalContentPadding() = when (this) {
     WidgetLayoutVariant.FourByOne -> 16.dp
     // Grid variants: small outer inset (cells supply their own inner padding) so the
     // 田字格 dividers reach close to the card edges and the grid fills the space.
-    WidgetLayoutVariant.ThreeByTwo -> 6.dp
-    WidgetLayoutVariant.FourByTwo -> 8.dp
+    WidgetLayoutVariant.ThreeByTwo,
+    WidgetLayoutVariant.ThreeByThree,
+    WidgetLayoutVariant.ThreeByFour,
+    -> 6.dp
+    WidgetLayoutVariant.FourByTwo,
+    WidgetLayoutVariant.FourByThree,
+    WidgetLayoutVariant.FourByFour,
+    -> 8.dp
 }
 
 private fun WidgetLayoutVariant.verticalContentPadding() = when (this) {
     WidgetLayoutVariant.ThreeByOne -> 8.dp
     WidgetLayoutVariant.FourByOne -> 9.dp
-    WidgetLayoutVariant.ThreeByTwo -> 8.dp
-    WidgetLayoutVariant.FourByTwo -> 8.dp
+    WidgetLayoutVariant.ThreeByTwo,
+    WidgetLayoutVariant.FourByTwo,
+    WidgetLayoutVariant.ThreeByThree,
+    WidgetLayoutVariant.FourByThree,
+    WidgetLayoutVariant.ThreeByFour,
+    WidgetLayoutVariant.FourByFour,
+    -> 8.dp
 }
 
 // Day/night text + divider providers. Glance auto-swaps the matching value host-side on API 31+

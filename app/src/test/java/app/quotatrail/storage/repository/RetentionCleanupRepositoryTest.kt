@@ -48,7 +48,7 @@ class RetentionCleanupRepositoryTest {
     }
 
     @Test
-    fun `forever retention leaves persisted history intact`() = runTest {
+    fun `forever retention saved by older versions still deletes history older than seven days`() = runTest {
         withDatabase { db ->
             seedAccountState(db)
             seedHistory(db, id = "old", timestamp = Instant.parse("2026-01-01T00:00:00Z"))
@@ -58,8 +58,8 @@ class RetentionCleanupRepositoryTest {
                 now = NOW,
             )
 
-            assertEquals(1, countRows(db, "quota_snapshots", "snapshot-old"))
-            assertEquals(1, countRows(db, "refresh_attempts", "attempt-old"))
+            assertEquals(0, countRows(db, "quota_snapshots", "snapshot-old"))
+            assertEquals(0, countRows(db, "refresh_attempts", "attempt-old"))
             assertEquals(1, countRows(db, "provider_accounts", "account"))
             assertEquals(1, countRows(db, "alert_states", "alert"))
         }

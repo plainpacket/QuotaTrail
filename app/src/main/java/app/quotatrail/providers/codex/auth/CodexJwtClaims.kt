@@ -13,6 +13,9 @@ internal object CodexJwtClaims {
     private const val OPENAI_AUTH_CLAIMS_KEY = "https://api.openai.com/auth"
     private const val CHATGPT_ACCOUNT_ID_CLAIM = "chatgpt_account_id"
     private const val EMAIL_CLAIM = "email"
+    private const val CHATGPT_USER_ID_CLAIM = "chatgpt_user_id"
+    private const val USER_ID_CLAIM = "user_id"
+    private const val SUBJECT_CLAIM = "sub"
     private const val EXPIRY_CLAIM = "exp"
 
     private val json = Json {
@@ -21,6 +24,14 @@ internal object CodexJwtClaims {
 
     fun chatGptAccountId(jwt: String?): String? =
         authClaim(jwt, CHATGPT_ACCOUNT_ID_CLAIM)
+
+    /** Stable id of the signed-in person (not the workspace), when the token carries one. */
+    fun userId(jwt: String?): String? =
+        authClaim(jwt, CHATGPT_USER_ID_CLAIM)
+            ?: authClaim(jwt, USER_ID_CLAIM)
+            ?: rootClaims(jwt)
+                ?.stringField(SUBJECT_CLAIM)
+                ?.takeIf { it.isNotBlank() }
 
     fun email(jwt: String?): String? =
         authClaim(jwt, EMAIL_CLAIM)

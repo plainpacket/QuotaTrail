@@ -1,7 +1,10 @@
 package app.quotatrail.surfaces.widget
 
-/** Maximum independently configured fields, matching the 4×2 widget capacity. */
-const val WIDGET_MAX_FIELDS = 4
+/** Maximum independently configured fields, matching the 4×4 widget capacity. */
+const val WIDGET_MAX_FIELDS = 8
+
+/** Slot editors shown when a widget is first configured; more can be added up to [WIDGET_MAX_FIELDS]. */
+const val WIDGET_INITIAL_SLOTS = 2
 
 data class WidgetSlotConfiguration(
     val providerId: String,

@@ -23,6 +23,24 @@ class WidgetConfigurationSectionsTest {
     }
 
     @Test
+    fun `slots can be added up to the maximum and extra slots are removed outright`() {
+        var state = WidgetConfigurationScreenState(slots = emptySlots.take(WIDGET_INITIAL_SLOTS))
+        repeat(10) { state = state.addSlot() }
+
+        assertEquals(WIDGET_MAX_FIELDS, state.slots.size)
+        assertEquals(false, state.canAddSlot)
+
+        val codex = WidgetSlotConfiguration("codex", "codex-1", "weekly")
+        val removed = state.replaceSlot(3, codex).removeSlot(2)
+        assertEquals(WIDGET_MAX_FIELDS - 1, removed.slots.size)
+        assertEquals(codex, removed.slot(2))
+
+        val initialCleared = removed.replaceSlot(0, codex).removeSlot(0)
+        assertEquals(WIDGET_MAX_FIELDS - 1, initialCleared.slots.size)
+        assertNull(initialCleared.slot(0))
+    }
+
+    @Test
     fun `clearing one slot does not change the other slots`() {
         val claude = WidgetSlotConfiguration("claude", "claude-1", "claude_5h_window")
         val codex = WidgetSlotConfiguration("codex", "codex-1", "weekly")

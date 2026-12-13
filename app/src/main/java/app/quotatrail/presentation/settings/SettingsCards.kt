@@ -355,18 +355,29 @@ internal fun RefreshCard(
 @Composable
 internal fun DataCard(
     data: SettingsDataUi,
-    onRetentionClick: () -> Unit,
     onClearCurrentHistoryClick: () -> Unit,
     onClearAllHistoryClick: () -> Unit,
 ) {
     SettingsSurfaceCard {
         Column(verticalArrangement = Arrangement.spacedBy(TrailSpacing.md)) {
-            ChoiceSummaryRow(
-                titleResId = R.string.settings_retention_title,
-                descriptionResId = R.string.settings_retention_description,
-                valueResId = data.retention.labelResId,
-                onClick = onRetentionClick,
-            )
+            // Retention is fixed (7 days), so this row is informational and not clickable.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = TrailSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(TrailSpacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingsItemText(
+                    R.string.settings_retention_title,
+                    R.string.settings_retention_description,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(SettingsRetentionOption.SevenDays.labelResId),
+                    modifier = Modifier.padding(end = 12.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             DestructiveActionRow(
                 titleResId = R.string.settings_data_clear_current_title,
                 descriptionResId = R.string.settings_data_clear_current_description,

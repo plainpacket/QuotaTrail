@@ -109,6 +109,7 @@ internal fun RemainingPercentHistoryChart(trend: HomeTrendUi) {
                     RemainingPercentLineChart(
                         points = trend.points,
                         comparisonPoints = trend.comparisonPoints,
+                        range = trend.range,
                     )
                 }
             }
@@ -119,9 +120,12 @@ internal fun RemainingPercentHistoryChart(trend: HomeTrendUi) {
                 .padding(start = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            WeeklyAxisText(R.string.home_trend_axis_3d_ago)
-            WeeklyAxisText(R.string.home_trend_axis_2d_ago)
-            WeeklyAxisText(R.string.home_trend_axis_1d_ago)
+            val axis = trend.range.axis()
+            for (tick in axis.tickCount downTo 1) {
+                WeeklyAxisLabel(
+                    text = stringResource(axis.labelResId, tick * axis.unitsPerTick),
+                )
+            }
             WeeklyAxisText(R.string.home_trend_axis_now)
         }
     }
@@ -152,6 +156,7 @@ private fun HistoryLegendItem(
 private fun RemainingPercentLineChart(
     points: List<HomeTrendPointUi>,
     comparisonPoints: List<HomeTrendPointUi>,
+    range: HomeTrendRange,
 ) {
     val weeklyLineColor = QuotaTrailTheme.colors.accent
     val fiveHourLineColor = QuotaTrailTheme.colors.signalAmber
@@ -194,7 +199,8 @@ private fun RemainingPercentLineChart(
                 value = point.remainingPercent.toFloat().coerceIn(0f, 100f),
             )
         }
-        drawChartGrid(horizontalInset, verticalInset, plotWidth, gridColor)
+        val maximumGapFraction = range.maximumGapFraction()
+        drawChartGrid(horizontalInset, verticalInset, plotWidth, gridColor, range.axis().tickCount)
         clipRect(right = size.width * revealFraction.value.coerceIn(0f, 1f)) {
             drawRemainingSegments(
                 plottedComparisonPoints,
@@ -202,14 +208,53 @@ private fun RemainingPercentLineChart(
                 verticalInset,
                 plotWidth,
                 fiveHourLineColor,
+                maximumGapFraction,
             )
-            drawRemainingSegments(plottedPoints, horizontalInset, verticalInset, plotWidth, weeklyLineColor)
+            drawRemainingSegments(
+                plottedPoints,
+                horizontalInset,
+                verticalInset,
+                plotWidth,
+                weeklyLineColor,
+                maximumGapFraction,
+            )
         }
     }
 }
 
 private fun fallbackX(index: Int, pointCount: Int): Float =
     if (pointCount <= 1) 0.5f else index.toFloat() / (pointCount - 1)
+
+/** Vertical grid and axis labels for one chart range: [tickCount] equal intervals ending at now. */
+internal data class TrendAxis(
+    val tickCount: Int,
+    val unitsPerTick: Int,
+    @androidx.annotation.StringRes val labelResId: Int,
+)
+
+internal fun HomeTrendRange.axis(): TrendAxis = when (this) {
+    HomeTrendRange.OneDay -> TrendAxis(tickCount = 4, unitsPerTick = 6, labelResId = R.string.home_trend_axis_hours)
+    HomeTrendRange.ThreeDays -> TrendAxis(tickCount = 3, unitsPerTick = 1, labelResId = R.string.home_trend_axis_days)
+    HomeTrendRange.SevenDays -> TrendAxis(tickCount = 7, unitsPerTick = 1, labelResId = R.string.home_trend_axis_days)
+}
+
+/**
+ * Consecutive checks closer than this are joined by a line; a longer silence (phone off, no network,
+ * Android deferring background work) leaves a visible gap instead of a misleading straight line.
+ */
+internal fun HomeTrendRange.maximumGapFraction(): Float =
+    (MAXIMUM_CONNECTED_GAP.toMillis().toDouble() / duration.toMillis().toDouble()).toFloat()
+
+private val MAXIMUM_CONNECTED_GAP: java.time.Duration = java.time.Duration.ofHours(3)
+
+@Composable
+private fun WeeklyAxisLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
 
 @Composable
 private fun WeeklyAxisText(resId: Int) {
@@ -225,6 +270,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChartGrid(
     verticalInset: Float,
     plotWidth: Float,
     gridColor: androidx.compose.ui.graphics.Color,
+    verticalIntervals: Int,
 ) {
     listOf(0f, 0.5f, 1f).forEach { fraction ->
         val y = verticalInset + (size.height - verticalInset * 2f) * fraction
@@ -235,8 +281,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawChartGrid(
             strokeWidth = 1.dp.toPx(),
         )
     }
-    listOf(0f, 1f / 3f, 2f / 3f, 1f).forEach { fraction ->
-        val x = horizontalInset + plotWidth * fraction
+    (0..verticalIntervals).forEach { index ->
+        val x = horizontalInset + plotWidth * (index.toFloat() / verticalIntervals)
         drawLine(
             color = gridColor,
             start = Offset(x, verticalInset),
@@ -252,10 +298,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRemainingSegmen
     verticalInset: Float,
     plotWidth: Float,
     lineColor: androidx.compose.ui.graphics.Color,
+    maximumGapFraction: Float,
 ) {
+    // Every stored check is drawn as a dot; shrink the dots when a long range packs many together.
+    val dotRadius = when {
+        points.size <= 120 -> 2.75.dp.toPx()
+        points.size <= 400 -> 2.dp.toPx()
+        else -> 1.5.dp.toPx()
+    }
     TrailMotion.remainingHistorySegments(
         points = points,
-        maximumGapFraction = 1.5f / 72f,
+        maximumGapFraction = maximumGapFraction,
     ).forEach { segment ->
         if (segment.size > 1) {
             val path = Path().apply {
@@ -277,7 +330,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRemainingSegmen
         segment.forEach { point ->
             drawCircle(
                 color = lineColor,
-                radius = 2.75.dp.toPx(),
+                radius = dotRadius,
                 center = chartOffset(point, horizontalInset, verticalInset, plotWidth),
             )
         }

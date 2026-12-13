@@ -30,6 +30,33 @@ interface AlertStateDao {
     ): AlertStateEntity?
 
     @Query(
+        "SELECT * FROM " + ALERT_STATES_TABLE_NAME +
+            " WHERE provider_id = :providerId" +
+            " AND local_account_id = :localAccountId" +
+            " AND window_id = :windowId",
+    )
+    suspend fun listForWindow(
+        providerId: String,
+        localAccountId: String,
+        windowId: String,
+    ): List<AlertStateEntity>
+
+    @Query(
+        "DELETE FROM " + ALERT_STATES_TABLE_NAME +
+            " WHERE provider_id = :providerId" +
+            " AND local_account_id = :localAccountId" +
+            " AND window_id = :windowId",
+    )
+    suspend fun deleteForWindow(
+        providerId: String,
+        localAccountId: String,
+        windowId: String,
+    ): Int
+
+    @Query("DELETE FROM " + ALERT_STATES_TABLE_NAME + " WHERE alert_state_id = :alertStateId")
+    suspend fun deleteById(alertStateId: String): Int
+
+    @Query(
         "DELETE FROM " + ALERT_STATES_TABLE_NAME +
             " WHERE provider_id = :providerId AND local_account_id = :localAccountId",
     )

@@ -87,6 +87,7 @@ data class HomeTrendUi(
     val displaysRemainingPercent: Boolean = false,
     val points: List<HomeTrendPointUi> = emptyList(),
     val comparisonPoints: List<HomeTrendPointUi> = emptyList(),
+    val range: HomeTrendRange = HomeTrendRange.ThreeDays,
 )
 
 data class HomeTrendPointUi(

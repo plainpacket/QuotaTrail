@@ -8,16 +8,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import app.quotatrail.domain.settings.RetentionPreference
 import app.quotatrail.domain.settings.RetentionPreferenceStore
 import java.io.File
-import kotlinx.coroutines.flow.first
 
 class RetentionPreferences(
     private val dataStore: DataStore<Preferences>,
 ) : RetentionPreferenceStore {
-    override suspend fun retentionPreference(): RetentionPreference {
-        val stored = dataStore.data.first()[Keys.RETENTION_PREFERENCE]
-        return RetentionPreference.entries.firstOrNull { it.name == stored }
-            ?: RetentionPreference.ThirtyDays
-    }
+    // History retention is fixed at seven days (QuotaHistoryPolicy.RETENTION); a value saved by an
+    // older version is ignored so the settings screen and the cleanup always agree.
+    override suspend fun retentionPreference(): RetentionPreference = RetentionPreference.SevenDays
 
     override suspend fun updateRetentionPreference(preference: RetentionPreference) {
         dataStore.edit { preferences ->

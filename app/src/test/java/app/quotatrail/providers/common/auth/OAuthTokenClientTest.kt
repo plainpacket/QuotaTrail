@@ -16,6 +16,20 @@ class OAuthTokenClientTest {
     )
 
     @Test
+    fun parse_success_readsAnthropicAccountAndOrganization() {
+        val body = """{"access_token":"at-1","refresh_token":"rt-1","expires_in":28800,""" +
+            """"account":{"uuid":"acc-1","email_address":"me@example.com"},""" +
+            """"organization":{"uuid":"org-1","name":"Personal"}}"""
+
+        val tokens = (client.parse(body, "exchange") as OAuthTokenClient.Result.Success).tokens
+
+        assertEquals("acc-1", tokens.accountUuid)
+        assertEquals("me@example.com", tokens.accountEmail)
+        assertEquals("org-1", tokens.organizationUuid)
+        assertEquals("OAuthTokens(redacted)", tokens.toString())
+    }
+
+    @Test
     fun parse_success_mapsAllTokenFields() {
         val body = """{"access_token":"at-1","refresh_token":"rt-1","expires_in":3600,"id_token":"id-1"}"""
 

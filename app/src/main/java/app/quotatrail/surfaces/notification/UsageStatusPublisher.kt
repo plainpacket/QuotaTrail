@@ -5,11 +5,15 @@ import app.quotatrail.domain.currency.CurrencyPreferenceReader
 import app.quotatrail.domain.currency.CurrencyPreferences
 import app.quotatrail.domain.currency.ExchangeRates
 import app.quotatrail.domain.currency.withConvertedBalance
+import app.quotatrail.domain.model.LocalAccountId
+import app.quotatrail.domain.model.ProviderId
 import app.quotatrail.domain.model.QuotaWindowId
 import app.quotatrail.domain.quota.CurrentQuotaState
+import app.quotatrail.domain.quota.CurrentQuotaStatus
 import app.quotatrail.domain.settings.NotificationPreferenceReader
 import app.quotatrail.sync.CurrentQuotaStatePublisher
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 
 class UsageStatusPublisher(
@@ -27,8 +31,10 @@ class UsageStatusPublisher(
     private val clock: Clock,
     private val currencyPreferenceReader: CurrencyPreferenceReader = NoopCurrencyPreferenceReader,
     private val exchangeRateReader: ExchangeRateReader = NoopExchangeRateReader,
+    private val signInExpiryReader: SignInExpiryReader = NoopSignInExpiryReader,
 ) : CurrentQuotaStatePublisher {
     override suspend fun publish(state: CurrentQuotaState) {
+        val now = clock.instant()
         val options = optionsReader.currentOptions()
         if (!options.notificationPermissionAvailable || !options.statusNotificationEnabled) {
             notificationSink.cancel(NotificationCoordinator.STATUS_NOTIFICATION_ID)
@@ -56,7 +62,11 @@ class UsageStatusPublisher(
                 state = convertedState,
                 thresholds = thresholds,
                 enabledWindowIds = alertWindowPreferenceReader.enabledWindowIds(convertedState),
-            ).filterNot { alertStateStore.hasNotified(it.key) }
+            )
+                // One alert per level per window cycle, and at most one alert per window per hour:
+                // an escalation inside the hour waits for a later refresh instead of piling up.
+                .filterNot { alertStateStore.hasNotified(it.key) }
+                .filter { event -> isOutsideCooldown(event.key, now) }
         } else {
             emptyList()
         }
@@ -102,18 +112,75 @@ class UsageStatusPublisher(
             ),
             accountErrorEvent = accountErrorEvent,
         )
+        val accountErrorKey = state.account?.let { account ->
+            AlertDedupeKey(account.providerId, account.localAccountId, ACCOUNT_ERROR_WINDOW_ID, resetAt = null, threshold = 0.0)
+        }
+        // An unresolved error is reported once and then re-reported at most once a day, instead of
+        // on every refresh. A successful refresh ends the episode so the next error alerts at once.
+        val postAccountError = accountErrorRequests.isNotEmpty() && accountErrorKey != null &&
+            alertStateStore.lastNotifiedAt(accountErrorKey.providerId, accountErrorKey.localAccountId, ACCOUNT_ERROR_WINDOW_ID)
+                ?.let { last -> !last.isAfter(now.minus(ACCOUNT_ERROR_REMINDER_INTERVAL)) } != false
+        if (accountErrorKey != null && state.status == CurrentQuotaStatus.Fresh) {
+            alertStateStore.clear(accountErrorKey.providerId, accountErrorKey.localAccountId, ACCOUNT_ERROR_WINDOW_ID)
+        }
+        val signInExpiry = signInExpiryEvent(state, options, now)
 
         statusRequests.forEach(notificationSink::post)
 
         if (options.notificationPermissionAvailable && options.quotaAlertsEnabled) {
-            val notifiedAt = clock.instant()
             alertRequests.forEach { (request, event) ->
                 notificationSink.post(request)
-                alertStateStore.markNotified(event = event, notifiedAt = notifiedAt)
+                alertStateStore.markNotified(event = event, notifiedAt = now)
             }
         }
-        accountErrorRequests.forEach(notificationSink::post)
+        if (postAccountError) {
+            accountErrorRequests.forEach(notificationSink::post)
+            accountErrorKey?.let { alertStateStore.markNotified(it, now) }
+        }
+        signInExpiry?.let { (request, key) ->
+            notificationSink.post(request)
+            alertStateStore.markNotified(key, now)
+        }
     }
+
+    private suspend fun isOutsideCooldown(key: AlertDedupeKey, now: Instant): Boolean {
+        val last = alertStateStore.lastNotifiedAt(key.providerId, key.localAccountId, key.windowId)
+            ?: return true
+        return !last.isAfter(now.minus(QUOTA_ALERT_COOLDOWN))
+    }
+
+    /** Warns once per sign-in, a few days before a provider's fixed sign-in lifetime runs out. */
+    private suspend fun signInExpiryEvent(
+        state: CurrentQuotaState,
+        options: NotificationRequestOptions,
+        now: Instant,
+    ): Pair<NotificationRequest, AlertDedupeKey>? {
+        if (!options.notificationPermissionAvailable || !options.accountErrorsEnabled) return null
+        if (state.status == CurrentQuotaStatus.AuthRequired) return null
+        val account = state.account ?: return null
+        val expiresAt = signInExpiryReader.signInExpiresAt(state) ?: return null
+        if (now.isBefore(expiresAt.minus(SIGN_IN_EXPIRY_WARNING_LEAD))) return null
+        val key = AlertDedupeKey(account.providerId, account.localAccountId, SIGN_IN_EXPIRY_WINDOW_ID, expiresAt, 0.0)
+        if (alertStateStore.hasNotified(key)) return null
+        return orchestrator.signInExpiryRequest(state, expiresAt, now)?.let { it to key }
+    }
+
+    companion object {
+        val QUOTA_ALERT_COOLDOWN: Duration = Duration.ofHours(1)
+        val ACCOUNT_ERROR_REMINDER_INTERVAL: Duration = Duration.ofHours(24)
+        val SIGN_IN_EXPIRY_WARNING_LEAD: Duration = Duration.ofDays(3)
+        private val ACCOUNT_ERROR_WINDOW_ID = QuotaWindowId("account_error")
+        private val SIGN_IN_EXPIRY_WINDOW_ID = QuotaWindowId("sign_in_expiry")
+    }
+}
+
+/** Estimated end of an account's current sign-in, for providers whose sign-ins expire (Claude). */
+fun interface SignInExpiryReader {
+    suspend fun signInExpiresAt(state: CurrentQuotaState): Instant?
+}
+
+object NoopSignInExpiryReader : SignInExpiryReader {
+    override suspend fun signInExpiresAt(state: CurrentQuotaState): Instant? = null
 }
 
 fun interface NotificationSink {
@@ -146,6 +213,21 @@ interface NotificationAlertStateStore {
     suspend fun hasNotified(key: AlertDedupeKey): Boolean
 
     suspend fun markNotified(event: QuotaAlertEvent, notifiedAt: Instant)
+
+    suspend fun markNotified(key: AlertDedupeKey, notifiedAt: Instant) = Unit
+
+    /** When anything was last posted for this account window (any level or cycle), or null. */
+    suspend fun lastNotifiedAt(
+        providerId: ProviderId,
+        localAccountId: LocalAccountId,
+        windowId: QuotaWindowId,
+    ): Instant? = null
+
+    suspend fun clear(
+        providerId: ProviderId,
+        localAccountId: LocalAccountId,
+        windowId: QuotaWindowId,
+    ) = Unit
 }
 
 fun interface QuotaAlertWindowPreferenceReader {

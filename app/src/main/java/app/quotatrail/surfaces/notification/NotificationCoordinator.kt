@@ -380,6 +380,35 @@ class NotificationCoordinator(
         )
     }
 
+    fun signInExpiryRequest(
+        state: CurrentQuotaState,
+        expiresAt: java.time.Instant,
+        now: java.time.Instant,
+    ): NotificationRequest? {
+        val account = state.account ?: return null
+        val hoursLeft = java.time.Duration.between(now, expiresAt).toHours()
+        val body = if (hoursLeft < 24) {
+            NotificationText(R.string.notification_sign_in_expiry_body_soon)
+        } else {
+            NotificationText(
+                resourceId = R.string.notification_sign_in_expiry_body_days_format,
+                formatArgs = listOf(((hoursLeft + 23) / 24).toInt()),
+            )
+        }
+        return NotificationRequest(
+            notificationId = stableNotificationId(
+                base = SIGN_IN_EXPIRY_NOTIFICATION_ID_BASE,
+                account.providerId.value,
+                account.localAccountId.value,
+            ),
+            channelId = NotificationChannels.ACCOUNT_ERRORS_CHANNEL_ID,
+            title = identityTitle(state, fallbackResId = R.string.notification_sign_in_expiry_title),
+            body = body,
+            pendingIntent = homePendingIntent(SIGN_IN_EXPIRY_PENDING_INTENT_REQUEST_CODE),
+            ongoing = false,
+        )
+    }
+
     private fun quotaAlertNotificationId(event: QuotaAlertEvent): Int =
         stableNotificationId(
             base = QUOTA_ALERT_NOTIFICATION_ID_BASE,
@@ -416,6 +445,8 @@ class NotificationCoordinator(
         const val APP_UPDATE_NOTIFICATION_ID = 4_001
         private const val QUOTA_ALERT_NOTIFICATION_ID_BASE = 20_000
         private const val ACCOUNT_ERROR_NOTIFICATION_ID_BASE = 30_000
+        private const val SIGN_IN_EXPIRY_NOTIFICATION_ID_BASE = 50_000
+        private const val SIGN_IN_EXPIRY_PENDING_INTENT_REQUEST_CODE = 51
         private const val NOTIFICATION_ID_BUCKET_SIZE = 10_000
         private const val STATUS_PENDING_INTENT_REQUEST_CODE = 11
         private const val STATUS_REFRESH_ALL_PENDING_INTENT_REQUEST_CODE = 12

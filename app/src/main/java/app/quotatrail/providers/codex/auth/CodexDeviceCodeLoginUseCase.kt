@@ -321,10 +321,8 @@ class CodexDeviceCodeLoginUseCase(
         session: CodexSessionPayload,
     ): CodexDeviceCodeLoginState.AccountMismatchDecision? {
         val mode = attempt.mode as? CodexDeviceCodeLoginMode.Relogin ?: return null
-        val actualProviderAccountId = session.accountId
-            ?.takeIf { it.isNotBlank() }
-            ?.let(::ProviderAccountId)
-        return if (actualProviderAccountId == mode.expectedProviderAccountId) {
+        val actualProviderAccountId = CodexAccountIdentity.of(session)
+        return if (CodexAccountIdentity.matches(mode.expectedProviderAccountId, actualProviderAccountId)) {
             null
         } else {
             CodexDeviceCodeLoginState.AccountMismatchDecision(

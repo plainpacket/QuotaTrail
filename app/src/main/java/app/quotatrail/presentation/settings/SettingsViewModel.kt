@@ -187,7 +187,7 @@ internal object NoopAppearancePreferenceStore : AppearancePreferenceStore {
 }
 
 data class SettingsDataUi(
-    val retention: SettingsRetentionOption = SettingsRetentionOption.ThirtyDays,
+    val retention: SettingsRetentionOption = SettingsRetentionOption.SevenDays,
     val pendingAction: SettingsPendingDataAction? = null,
     val confirmedAction: SettingsPendingDataAction? = null,
 )
@@ -1027,13 +1027,11 @@ private fun AppUpdateDownloadResult.toSettingsUpdateUi(previous: SettingsUpdateU
         )
     }
 
+// History retention is fixed at seven days (QuotaHistoryPolicy.RETENTION); older stored choices
+// are shown as the value that is actually enforced.
+@Suppress("UnusedReceiverParameter")
 private fun RetentionPreference.toSettingsRetentionOption(): SettingsRetentionOption =
-    when (this) {
-        RetentionPreference.SevenDays -> SettingsRetentionOption.SevenDays
-        RetentionPreference.ThirtyDays -> SettingsRetentionOption.ThirtyDays
-        RetentionPreference.NinetyDays -> SettingsRetentionOption.NinetyDays
-        RetentionPreference.Forever -> SettingsRetentionOption.Forever
-    }
+    SettingsRetentionOption.SevenDays
 
 private fun SettingsRetentionOption.toRetentionPreference(): RetentionPreference =
     when (this) {
@@ -1095,7 +1093,7 @@ private fun NotificationPreferences.toSettingsAlertsUi(): SettingsAlertsUi =
     )
 
 internal class InMemoryRetentionPreferenceStore : RetentionPreferenceStore {
-    private var preference = RetentionPreference.ThirtyDays
+    private var preference = RetentionPreference.SevenDays
 
     override suspend fun retentionPreference(): RetentionPreference = preference
 

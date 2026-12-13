@@ -11,6 +11,7 @@ import app.quotatrail.domain.model.ProviderId
 import app.quotatrail.domain.quota.QuotaWindowDisplayKind
 import app.quotatrail.presentation.home.HomeTrendQuery
 import app.quotatrail.presentation.home.HomeTrendMetric
+import app.quotatrail.presentation.home.HomeTrendRange
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -29,29 +30,57 @@ class UsageTrendRepositoryTest {
     private val percentQuery = HomeTrendQuery("five_hour", QuotaWindowDisplayKind.Percent, useModelBucketSum = false)
 
     @Test
-    fun `weekly remaining percent is averaged into hourly points across the last 72 hours`() = runTest {
+    fun `weekly remaining percent plots every check inside the default 3 day range`() = runTest {
         withRepository { db, reader, repository ->
             db.providerAccountDao().upsert(account())
             reader.selection = CurrentAccountSelection(ProviderId("codex"), LocalAccountId("local-1"))
+            db.quotaSnapshotDao().insert(weeklySnapshot("old", Instant.parse("2026-05-21T11:59:00Z"), used = 10))
             db.quotaSnapshotDao().insert(weeklySnapshot("a", Instant.parse("2026-05-21T13:10:00Z"), used = 20))
             db.quotaSnapshotDao().insert(weeklySnapshot("b", Instant.parse("2026-05-21T13:50:00Z"), used = 30))
             db.quotaSnapshotDao().insert(weeklySnapshot("c", Instant.parse("2026-05-23T12:15:00Z"), used = 60))
 
-            val points = repository.loadTrend(
-                LocalAccountId("local-1"),
-                HomeTrendQuery(
-                    "weekly",
-                    QuotaWindowDisplayKind.Percent,
-                    useModelBucketSum = false,
-                    metric = HomeTrendMetric.RemainingPercent,
-                ),
-            )
+            val points = repository.loadTrend(LocalAccountId("local-1"), weeklyQuery())
 
-            assertEquals(listOf(75.0, 40.0), points.map { it.usageValue })
+            assertEquals(listOf(80.0, 70.0, 40.0), points.map { it.usageValue })
             assertEquals(
-                listOf(Instant.parse("2026-05-21T13:30:00Z"), Instant.parse("2026-05-23T12:30:00Z")),
+                listOf(
+                    Instant.parse("2026-05-21T13:10:00Z"),
+                    Instant.parse("2026-05-21T13:50:00Z"),
+                    Instant.parse("2026-05-23T12:15:00Z"),
+                ),
                 points.map { it.capturedAt },
             )
+        }
+    }
+
+    @Test
+    fun `seven day range reaches back seven days and positions points across it`() = runTest {
+        withRepository { db, reader, repository ->
+            db.providerAccountDao().upsert(account())
+            reader.selection = CurrentAccountSelection(ProviderId("codex"), LocalAccountId("local-1"))
+            db.quotaSnapshotDao().insert(weeklySnapshot("too-old", Instant.parse("2026-05-17T11:00:00Z"), used = 5))
+            db.quotaSnapshotDao().insert(weeklySnapshot("a", Instant.parse("2026-05-17T13:00:00Z"), used = 10))
+            db.quotaSnapshotDao().insert(weeklySnapshot("b", Instant.parse("2026-05-21T00:00:00Z"), used = 40))
+
+            val points = repository.loadTrend(LocalAccountId("local-1"), weeklyQuery(HomeTrendRange.SevenDays))
+
+            assertEquals(listOf(90.0, 60.0), points.map { it.usageValue })
+            assertEquals(0.5f, points[1].xPositionInWindow!!, 0.001f)
+        }
+    }
+
+    @Test
+    fun `legacy checks inside one 20 second slot collapse to the latest check`() = runTest {
+        withRepository { db, reader, repository ->
+            db.providerAccountDao().upsert(account())
+            reader.selection = CurrentAccountSelection(ProviderId("codex"), LocalAccountId("local-1"))
+            db.quotaSnapshotDao().insert(weeklySnapshot("a", Instant.parse("2026-05-24T11:00:01Z"), used = 20))
+            db.quotaSnapshotDao().insert(weeklySnapshot("b", Instant.parse("2026-05-24T11:00:15Z"), used = 21))
+            db.quotaSnapshotDao().insert(weeklySnapshot("c", Instant.parse("2026-05-24T11:00:21Z"), used = 22))
+
+            val points = repository.loadTrend(LocalAccountId("local-1"), weeklyQuery(HomeTrendRange.OneDay))
+
+            assertEquals(listOf(79.0, 78.0), points.map { it.usageValue })
         }
     }
 
@@ -244,6 +273,14 @@ class UsageTrendRepositoryTest {
             assertEquals(0.5f, points.single().xPositionInWindow!!, 0.001f)
         }
     }
+
+    private fun weeklyQuery(range: HomeTrendRange = HomeTrendRange.ThreeDays) = HomeTrendQuery(
+        "weekly",
+        QuotaWindowDisplayKind.Percent,
+        useModelBucketSum = false,
+        metric = HomeTrendMetric.RemainingPercent,
+        range = range,
+    )
 
     private suspend fun withRepository(
         block: suspend (QuotaTrailDatabase, InMemoryCurrentAccountReader, UsageTrendRepository) -> Unit,

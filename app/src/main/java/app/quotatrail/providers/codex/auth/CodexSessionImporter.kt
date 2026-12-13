@@ -77,9 +77,7 @@ class CodexSessionImporter(
         try {
             val fetchedAt = clock.instant()
             val localAccountId = localAccountIdProvider.nextId()
-            val providerAccountId = payload.accountId
-                ?.takeIf { it.isNotBlank() }
-                ?.let(::ProviderAccountId)
+            val providerAccountId = CodexAccountIdentity.of(payload)
             val displayName = payload.accountEmail
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }

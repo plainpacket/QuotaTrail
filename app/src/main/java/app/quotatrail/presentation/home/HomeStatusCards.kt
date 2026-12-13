@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import app.quotatrail.R
 import app.quotatrail.presentation.components.InstrumentSurface
 import app.quotatrail.presentation.components.InstrumentSurfaceLevel
@@ -45,7 +47,10 @@ import app.quotatrail.presentation.theme.QuotaTrailShapes
 import app.quotatrail.presentation.theme.TrailSpacing
 
 @Composable
-internal fun HomeTrendCard(trend: HomeTrendUi) {
+internal fun HomeTrendCard(
+    trend: HomeTrendUi,
+    onRangeSelected: (HomeTrendRange) -> Unit = {},
+) {
     HomeSurfaceCard {
         Column(verticalArrangement = Arrangement.spacedBy(TrailSpacing.md)) {
             Row(
@@ -58,12 +63,16 @@ internal fun HomeTrendCard(trend: HomeTrendUi) {
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    text = stringResource(trend.metricLabelResId),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = QuotaTrailTheme.colors.accent,
-                    maxLines = 1,
-                )
+                if (trend.displaysRemainingPercent) {
+                    TrendRangeSelector(selected = trend.range, onSelected = onRangeSelected)
+                } else {
+                    Text(
+                        text = stringResource(trend.metricLabelResId),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = QuotaTrailTheme.colors.accent,
+                        maxLines = 1,
+                    )
+                }
             }
             if (trend.displaysRemainingPercent) {
                 RemainingPercentHistoryChart(trend)
@@ -91,6 +100,39 @@ internal fun HomeTrendCard(trend: HomeTrendUi) {
                     AxisText(R.string.home_trend_axis_12h)
                     AxisText(R.string.home_trend_axis_now)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendRangeSelector(
+    selected: HomeTrendRange,
+    onSelected: (HomeTrendRange) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(QuotaTrailShapes.pill)
+            .background(QuotaTrailTheme.colors.surfaceSunken)
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        HomeTrendRange.entries.forEach { range ->
+            val isSelected = range == selected
+            Box(
+                modifier = Modifier
+                    .clip(QuotaTrailShapes.pill)
+                    .background(if (isSelected) QuotaTrailTheme.colors.accentSoft else Color.Transparent)
+                    .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelected(range) })
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(range.labelResId),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) QuotaTrailTheme.colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }

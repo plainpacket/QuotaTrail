@@ -30,8 +30,8 @@ account data is available in the app, an optional home-screen widget, and an ong
 
 - Claude and Codex accounts, with multiple accounts per service.
 - 5-hour and 7-day remaining quota, reset times, and refresh status.
-- A 72-hour history chart for both quota windows.
-- Four independently configured widget slots.
+- A history chart for both quota windows, with 1-, 3-, and 7-day ranges.
+- Up to eight independently configured widget slots.
 - One-tap refresh for the app, widget, and ongoing notification.
 - Local encrypted session storage and re-login detection.
 
@@ -52,12 +52,18 @@ restrictions, offline periods, and system load can delay it. A widget tap first 
 the app reports when work starts and when it finishes or needs a retry. Repeated taps keep the
 existing request instead of interrupting an in-progress token refresh.
 
-History starts when an account is connected. The chart shows hourly averages of locally observed
-remaining percentages over the last 72 hours; it cannot recover earlier usage and may have gaps.
-Each widget slot can select its own account and quota window. Smaller widget sizes show fewer slots.
+History starts when an account is connected. Each successful check is stored on the device, at
+most one per 20 seconds, and plotted as a point; records older than 7 days are deleted. The chart
+cannot recover earlier usage and shows gaps where no check ran.
 
-Enable notifications in Android to use the ongoing status display and quota alerts. Lock-screen
-visibility also depends on the phone's notification and privacy settings.
+Each widget slot can select its own account and quota window. A new widget starts with two slots;
+more can be added, up to eight. Smaller widget sizes show fewer slots.
+
+Enable notifications in Android to use the ongoing status display and alerts. A quota alert is sent
+once per level in each quota window cycle, and no more than once an hour for the same window.
+Account errors repeat at most once a day until resolved. Claude sign-ins end about four weeks after
+login regardless of use; QuotaTrail warns three days ahead. Lock-screen visibility also depends on
+the phone's notification and privacy settings.
 
 ## Privacy
 
@@ -75,7 +81,7 @@ QuotaTrail is an unofficial client and is not affiliated with Anthropic or OpenA
 
 ## Build
 
-Use Android Studio with SDK 37 and JDK 17:
+Use Android Studio (or the command line) with SDK 37 and JDK 21, the same as CI. The app targets Java 17 bytecode:
 
 ```bash
 ./gradlew :app:testDebugUnitTest

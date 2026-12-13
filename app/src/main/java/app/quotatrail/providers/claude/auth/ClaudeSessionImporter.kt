@@ -4,6 +4,7 @@ import app.quotatrail.storage.secure.PayloadCipher
 import app.quotatrail.storage.secure.ProviderSessionEnvelope
 import app.quotatrail.storage.secure.SecureSessionStore
 import app.quotatrail.domain.model.ProviderAccount
+import app.quotatrail.domain.model.ProviderAccountId
 import app.quotatrail.domain.model.ProviderId
 import app.quotatrail.domain.quota.QuotaSnapshot
 import app.quotatrail.domain.quota.QuotaSnapshotSource
@@ -41,6 +42,15 @@ class ClaudeSessionImporter(
             is OAuthTokenClient.Result.Success -> result.tokens
         }
 
+        val identity = ClaudeAccountIdentity.of(tokens)
+        val expectedIdentity = account.providerAccountId
+        if (expectedIdentity != null && identity != null && expectedIdentity != identity) {
+            // Re-login signed into a different Claude account: never overwrite this account's
+            // session with someone else's tokens. Nothing has been written yet.
+            return Result.failure(ClaudeAccountMismatchException())
+        }
+        val providerAccountId = identity ?: expectedIdentity
+
         return when (val usageResult = client.fetchUsage(tokens.accessToken)) {
             is ClaudeUsageClient.Result.Failure ->
                 Result.failure(RuntimeException("Claude usage fetch failed: ${usageResult.error.safeMessageKey}"))
@@ -58,7 +68,7 @@ class ClaudeSessionImporter(
                     ProviderSessionEnvelope(
                         providerId = CLAUDE_PROVIDER_ID.value,
                         localAccountId = account.localAccountId.value,
-                        providerAccountId = account.providerAccountId?.value,
+                        providerAccountId = providerAccountId?.value,
                         schemaVersion = 1,
                         payloadCiphertext = encrypted.ciphertext,
                         payloadNonce = encrypted.nonce,
@@ -70,7 +80,8 @@ class ClaudeSessionImporter(
                     ClaudeUsageMapper.map(
                         dto = usageResult.dto,
                         localAccountId = account.localAccountId,
-                        providerAccountId = account.providerAccountId,
+                        // Carries the signed-in account identity back to SessionLoginUseCase.
+                        providerAccountId = providerAccountId,
                         fetchedAt = now,
                         source = QuotaSnapshotSource.OAuthPkceLogin,
                     ),
@@ -96,3 +107,19 @@ class ClaudeSessionImporter(
         val CLAUDE_PROVIDER_ID = ProviderId("claude")
     }
 }
+
+/**
+ * Identity of a Claude OAuth login: the Anthropic account and, when present, the organization it
+ * signed in to (one person can hold both a personal and a team organization with separate limits).
+ */
+internal object ClaudeAccountIdentity {
+    fun of(tokens: OAuthTokenClient.OAuthTokens): ProviderAccountId? {
+        val account = tokens.accountUuid ?: return null
+        val organization = tokens.organizationUuid
+        return ProviderAccountId(if (organization == null) "account:$account" else "account:$account|org:$organization")
+    }
+}
+
+class ClaudeAccountMismatchException : IllegalStateException(
+    "Signed in to a different Claude account than the one being re-authenticated",
+)

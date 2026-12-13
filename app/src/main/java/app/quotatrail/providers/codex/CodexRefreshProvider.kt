@@ -9,6 +9,7 @@ import app.quotatrail.domain.quota.QuotaSnapshotSource
 import app.quotatrail.domain.refresh.QuotaError
 import app.quotatrail.domain.refresh.RefreshTrigger
 import app.quotatrail.providers.codex.auth.CodexAccessTokenExpiry
+import app.quotatrail.providers.codex.auth.CodexAccountIdentity
 import app.quotatrail.providers.codex.auth.CodexTokenRefresher
 import app.quotatrail.providers.codex.mapper.CodexUsageMapper
 import app.quotatrail.providers.codex.network.CodexUsageClient
@@ -18,8 +19,10 @@ import app.quotatrail.sync.RefreshProvider
 import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class CodexRefreshProvider(
     private val sessionStore: SecureSessionStore,
@@ -98,20 +101,22 @@ class CodexRefreshProvider(
         }
     }
 
+    // OpenAI rotates refresh tokens too: finish the exchange and the save even if the caller is
+    // cancelled, so a rotated token is never lost between the server response and the write.
     private suspend fun refreshAndPersist(
         session: CodexSessionPayload,
         envelope: ProviderSessionEnvelope,
-    ): SessionRefreshResult =
+    ): SessionRefreshResult = withContext(NonCancellable) {
         when (val refresh = tokenRefresh.refresh(session)) {
             is CodexTokenRefresher.Result.Failure -> SessionRefreshResult.Failure(refresh.error)
             is CodexTokenRefresher.Result.Success -> {
                 val refreshed = refresh.session
-                val providerAccountId = refreshed.providerAccountIdOr(
-                    envelope.providerAccountId?.takeIf { it.isNotBlank() }?.let(::ProviderAccountId),
-                )
+                // Keep the stored identity; only fill it in for sessions saved without one.
+                val providerAccountId = envelope.providerAccountId?.takeIf { it.isNotBlank() }
+                    ?: CodexAccountIdentity.of(refreshed)?.value
                 val saveError = saveRefreshedSession(
                     session = refreshed,
-                    envelope = envelope.copy(providerAccountId = providerAccountId?.value),
+                    envelope = envelope.copy(providerAccountId = providerAccountId),
                 )
                 if (saveError == null) {
                     SessionRefreshResult.Success(refreshed)
@@ -120,12 +125,13 @@ class CodexRefreshProvider(
                 }
             }
         }
+    }
 
+    // The usage endpoint takes the ChatGPT workspace id; the stored account identity may also carry
+    // the user id (see CodexAccountIdentity), which must never be sent as the header value.
     private fun CodexSessionPayload.providerAccountIdOr(fallback: ProviderAccountId?): ProviderAccountId? =
-        accountId
-            ?.takeIf { it.isNotBlank() }
+        (accountId?.takeIf { it.isNotBlank() } ?: CodexAccountIdentity.workspaceAccountId(fallback))
             ?.let(::ProviderAccountId)
-            ?: fallback
 
     private fun CodexUsageClient.Result.isAuthRequired(): Boolean =
         this is CodexUsageClient.Result.Failure && error is QuotaError.AuthRequired

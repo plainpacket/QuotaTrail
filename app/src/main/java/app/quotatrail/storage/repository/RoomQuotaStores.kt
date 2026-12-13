@@ -21,6 +21,8 @@ import app.quotatrail.domain.model.QuotaWindowId
 import app.quotatrail.domain.model.RefreshAttemptId
 import app.quotatrail.domain.model.SnapshotId
 import app.quotatrail.domain.quota.Credits
+import app.quotatrail.domain.quota.QuotaHistoryPolicy
+import app.quotatrail.providers.codex.auth.CodexAccountIdentity
 import app.quotatrail.domain.quota.QuotaSnapshot
 import app.quotatrail.domain.quota.QuotaSnapshotSource
 import app.quotatrail.domain.quota.QuotaModelBucket
@@ -43,7 +45,13 @@ class RoomQuotaSnapshotStore(
     private val quotaSnapshotDao: QuotaSnapshotDao,
 ) : SnapshotStore {
     override suspend fun save(snapshot: QuotaSnapshot) {
+        // toEntity() keys the row by its 20-second recording slot, so a second check in the same
+        // slot replaces the first instead of adding another history point.
         quotaSnapshotDao.insert(snapshot.toEntity())
+        // Startup cleanup alone misses a process that stays alive for days; trim on every write.
+        quotaSnapshotDao.deleteFetchedBefore(
+            QuotaHistoryPolicy.retentionCutoff(snapshot.fetchedAt).toEpochMilli(),
+        )
     }
 
     override suspend fun latestFor(account: ProviderAccount): QuotaSnapshot? =
@@ -58,6 +66,9 @@ class RoomRefreshAttemptStore(
 ) : RefreshAttemptStore {
     override suspend fun save(attempt: RefreshAttempt) {
         refreshAttemptDao.insert(attempt.toEntity())
+        refreshAttemptDao.deleteStartedBefore(
+            QuotaHistoryPolicy.retentionCutoff(attempt.startedAt).toEpochMilli(),
+        )
     }
 }
 
@@ -145,22 +156,37 @@ class RoomCodexSessionImportPersistence(
     }
 
     private suspend fun committedAccountFor(account: ProviderAccount): ProviderAccount {
-        val existingAccount = account.providerAccountId?.let {
-            database.providerAccountDao().getByProviderAccountId(
-                providerId = account.providerId.value,
-                providerAccountId = it.value,
-            )
-        }?.toDomain()
-
-        return if (existingAccount == null) {
-            account
-        } else {
-            existingAccount.copy(
+        val identity = account.providerAccountId ?: return account
+        val dao = database.providerAccountDao()
+        val existingAccount = dao.getByProviderAccountId(
+            providerId = account.providerId.value,
+            providerAccountId = identity.value,
+        )?.toDomain()
+        if (existingAccount != null) {
+            return existingAccount.copy(
                 status = account.status,
                 updatedAt = account.updatedAt,
             )
         }
+
+        // Accounts saved before user ids were recorded hold only the workspace id. Adopt such an
+        // account (upgrading its identity) unless its e-mail name shows it belongs to someone else
+        // in the same workspace, in which case this login becomes a separate account.
+        val workspaceId = CodexAccountIdentity.workspaceAccountId(identity)
+        val legacyAccount = workspaceId
+            ?.takeIf { !CodexAccountIdentity.isLegacy(identity) }
+            ?.let { dao.getByProviderAccountId(providerId = account.providerId.value, providerAccountId = it) }
+            ?.toDomain()
+            ?.takeIf { legacy -> !legacy.displayName.isDifferentEmailFrom(account.displayName) }
+        return legacyAccount?.copy(
+            providerAccountId = identity,
+            status = account.status,
+            updatedAt = account.updatedAt,
+        ) ?: account
     }
+
+    private fun String.isDifferentEmailFrom(other: String): Boolean =
+        contains('@') && other.contains('@') && !trim().equals(other.trim(), ignoreCase = true)
 }
 
 fun ProviderAccount.toEntity(): ProviderAccountEntity =
@@ -193,7 +219,11 @@ fun ProviderAccountEntity.toDomain(): ProviderAccount =
 
 fun QuotaSnapshot.toEntity(): QuotaSnapshotEntity =
     QuotaSnapshotEntity(
-        snapshotId = snapshotId.value,
+        snapshotId = QuotaHistoryPolicy.slotSnapshotId(
+            providerId = providerId.value,
+            localAccountId = localAccountId.value,
+            fetchedAt = fetchedAt,
+        ),
         providerId = providerId.value,
         localAccountId = localAccountId.value,
         providerAccountId = providerAccountId?.value,

@@ -121,6 +121,9 @@ class OAuthTokenClient(
                     refreshToken = dto.refreshToken?.takeIf { it.isNotBlank() },
                     expiresInSeconds = dto.expiresIn,
                     idToken = dto.idToken?.takeIf { it.isNotBlank() },
+                    accountUuid = dto.account?.uuid?.takeIf { it.isNotBlank() },
+                    accountEmail = dto.account?.emailAddress?.takeIf { it.isNotBlank() },
+                    organizationUuid = dto.organization?.uuid?.takeIf { it.isNotBlank() },
                 ),
             )
         } catch (_: SerializationException) {
@@ -134,7 +137,13 @@ class OAuthTokenClient(
         val refreshToken: String?,
         val expiresInSeconds: Long?,
         val idToken: String?,
-    )
+        /** Anthropic returns the signed-in account and organization with the tokens (optional). */
+        val accountUuid: String? = null,
+        val accountEmail: String? = null,
+        val organizationUuid: String? = null,
+    ) {
+        override fun toString(): String = "OAuthTokens(redacted)"
+    }
 
     sealed interface Result {
         data class Success(val tokens: OAuthTokens) : Result
@@ -147,5 +156,18 @@ class OAuthTokenClient(
         @SerialName("refresh_token") val refreshToken: String? = null,
         @SerialName("expires_in") val expiresIn: Long? = null,
         @SerialName("id_token") val idToken: String? = null,
+        @SerialName("account") val account: AccountDto? = null,
+        @SerialName("organization") val organization: OrganizationDto? = null,
+    )
+
+    @Serializable
+    private data class AccountDto(
+        @SerialName("uuid") val uuid: String? = null,
+        @SerialName("email_address") val emailAddress: String? = null,
+    )
+
+    @Serializable
+    private data class OrganizationDto(
+        @SerialName("uuid") val uuid: String? = null,
     )
 }

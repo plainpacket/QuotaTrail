@@ -326,7 +326,6 @@ fun SettingsScreen(
         SettingsSectionLabel(R.string.settings_group_data)
         DataCard(
             data = uiState.data,
-            onRetentionClick = { onChoiceDialogRequested(SettingsChoiceDialog.Retention) },
             onClearCurrentHistoryClick = onClearCurrentHistoryClick,
             onClearAllHistoryClick = onClearAllHistoryClick,
         )

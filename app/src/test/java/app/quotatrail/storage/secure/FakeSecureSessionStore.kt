@@ -16,6 +16,8 @@ class FakeSecureSessionStore : SecureSessionStore {
         envelopes.remove(Key(providerId, localAccountId))
     }
 
+    fun count(): Int = envelopes.size
+
     private fun ProviderSessionEnvelope.deepCopy(): ProviderSessionEnvelope =
         copy(
             payloadCiphertext = payloadCiphertext.copyOf(),
