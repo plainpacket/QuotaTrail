@@ -16,12 +16,15 @@ class WidgetLayoutVariantTest {
     }
 
     @Test
-    fun `overflowing slots switch to the compact grid so two rows show six or eight`() {
+    fun `overflowing slots switch to a two column compact grid so two rows show six`() {
+        WidgetLayoutVariant.entries.forEach { assertEquals(2, it.compactColumns) }
         assertEquals(false, WidgetLayoutVariant.FourByTwo.usesCompactGrid(4))
         assertEquals(true, WidgetLayoutVariant.FourByTwo.usesCompactGrid(5))
-        assertEquals(8, WidgetLayoutVariant.FourByTwo.visibleFieldCount(8))
+        assertEquals(6, WidgetLayoutVariant.FourByTwo.visibleFieldCount(8))
         assertEquals(6, WidgetLayoutVariant.ThreeByTwo.visibleFieldCount(8))
-        assertEquals(3, WidgetLayoutVariant.FourByOne.visibleFieldCount(6))
+        assertEquals(false, WidgetLayoutVariant.FourByOne.usesCompactGrid(6))
+        assertEquals(2, WidgetLayoutVariant.FourByOne.visibleFieldCount(6))
+        assertEquals(8, WidgetLayoutVariant.FourByThree.visibleFieldCount(8))
         assertEquals(8, WidgetLayoutVariant.ThreeByThree.visibleFieldCount(8))
         assertEquals(false, WidgetLayoutVariant.ThreeByOne.usesCompactGrid(6))
         assertEquals(1, WidgetLayoutVariant.ThreeByOne.visibleFieldCount(6))
