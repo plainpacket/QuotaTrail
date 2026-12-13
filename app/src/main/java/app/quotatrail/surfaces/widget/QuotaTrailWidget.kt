@@ -119,15 +119,15 @@ internal fun QuotaTrailWidgetContent(
 private fun WidgetQuotaState.displayedFields(variant: WidgetLayoutVariant): List<WidgetField> =
     fields.take(variant.visibleFieldCount(fields.size))
 
-// ---------- Compact: header + small cells, for more slots than the regular grid holds ----------
+// ---------- Compact: header + tightly packed rows, for more slots than the regular grid holds ----------
+// Cells keep the regular grid's text sizes; only the vertical whitespace between rows is removed.
 @Composable
 private fun CompactGridContent(context: Context, state: WidgetQuotaState, variant: WidgetLayoutVariant) {
     val fields = state.displayedFields(variant)
     val columns = variant.compactColumns
     val rows = (fields.size + columns - 1) / columns
     Column(modifier = GlanceModifier.fillMaxSize()) {
-        WidgetHeaderRow(context, state, GlanceModifier.padding(horizontal = 4.dp).padding(top = 2.dp))
-        Spacer(GlanceModifier.height(2.dp))
+        WidgetHeaderRow(context, state, GlanceModifier.padding(horizontal = 4.dp))
         for (row in 0 until rows) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
@@ -135,45 +135,71 @@ private fun CompactGridContent(context: Context, state: WidgetQuotaState, varian
             ) {
                 for (column in 0 until columns) {
                     if (column > 0) CompactColumnDivider()
-                    CompactFieldCell(context, fields.getOrNull(row * columns + column), GlanceModifier.defaultWeight())
+                    val field = fields.getOrNull(row * columns + column)
+                    if (variant.isWide) {
+                        CompactWideCell(context, field, GlanceModifier.defaultWeight())
+                    } else {
+                        CompactStackedCell(context, field, GlanceModifier.defaultWeight())
+                    }
                 }
             }
         }
     }
 }
 
+/** Wide compact cell: label over reset time on the left, the value on the right, one line tall. */
 @Composable
-private fun CompactFieldCell(context: Context, field: WidgetField?, modifier: GlanceModifier) {
-    Column(
-        modifier = modifier.fillMaxHeight().padding(horizontal = 6.dp),
+private fun CompactWideCell(context: Context, field: WidgetField?, modifier: GlanceModifier) {
+    Row(
+        modifier = modifier.padding(horizontal = 8.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        if (field == null) return@Column
-        Text(
-            text = field.titleText(context),
-            style = TextStyle(color = WidgetMutedTextProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
-            maxLines = 1,
-        )
-        Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
-            Text(
-                text = field.valueText(context),
-                style = TextStyle(color = field.tone.percentProvider(), fontSize = 17.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-            )
-            Spacer(GlanceModifier.width(4.dp))
-            Text(
-                text = field.cellResetText(context).orEmpty(),
-                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
+        if (field == null) return@Row
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            CompactCellLabel(field.titleText(context))
+            CompactCellLabel(field.cellResetText(context).orEmpty())
         }
+        Spacer(GlanceModifier.width(4.dp))
+        CompactCellValue(context, field)
     }
+}
+
+/** Narrow compact cell: label, value and reset time stacked and centered, with no gaps between. */
+@Composable
+private fun CompactStackedCell(context: Context, field: WidgetField?, modifier: GlanceModifier) {
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
+    ) {
+        if (field == null) return@Column
+        CompactCellLabel(field.titleText(context))
+        CompactCellValue(context, field)
+        CompactCellLabel(field.cellResetText(context).orEmpty())
+    }
+}
+
+@Composable
+private fun CompactCellLabel(text: String) {
+    Text(
+        text = text,
+        style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun CompactCellValue(context: Context, field: WidgetField) {
+    Text(
+        text = field.valueText(context),
+        style = TextStyle(color = field.tone.percentProvider(), fontSize = 28.sp, fontWeight = FontWeight.Bold),
+        maxLines = 1,
+    )
 }
 
 @Composable
 private fun CompactColumnDivider() {
     Box(
-        modifier = GlanceModifier.width(1.dp).height(22.dp).background(WidgetDividerSoftProvider),
+        modifier = GlanceModifier.width(1.dp).height(30.dp).background(WidgetDividerSoftProvider),
     ) {}
 }
 

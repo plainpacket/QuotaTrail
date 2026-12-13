@@ -58,7 +58,8 @@ cannot recover earlier usage and shows gaps where no check ran.
 
 Each widget slot can select its own account and quota window. A new widget starts with two slots;
 more can be added, up to eight. When more slots are configured than the widget size shows in its
-regular layout, the widget switches to a compact grid of two columns: two rows tall fit six slots.
+regular layout, the widget switches to a compact grid of two columns: it keeps the regular text
+sizes but drops the space between rows, so two rows tall fit six slots and three rows tall fit eight.
 Slots fill the grid row by row, so a pair of slots (for example one account's 5-hour and weekly
 windows) stays on one row.
 

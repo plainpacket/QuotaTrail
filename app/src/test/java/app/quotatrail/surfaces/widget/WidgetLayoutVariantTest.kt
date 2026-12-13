@@ -25,6 +25,7 @@ class WidgetLayoutVariantTest {
         assertEquals(false, WidgetLayoutVariant.FourByOne.usesCompactGrid(6))
         assertEquals(2, WidgetLayoutVariant.FourByOne.visibleFieldCount(6))
         assertEquals(8, WidgetLayoutVariant.FourByThree.visibleFieldCount(8))
+        assertEquals(8, WidgetLayoutVariant.ThreeByThree.compactCapacity)
         assertEquals(8, WidgetLayoutVariant.ThreeByThree.visibleFieldCount(8))
         assertEquals(false, WidgetLayoutVariant.ThreeByOne.usesCompactGrid(6))
         assertEquals(1, WidgetLayoutVariant.ThreeByOne.visibleFieldCount(6))

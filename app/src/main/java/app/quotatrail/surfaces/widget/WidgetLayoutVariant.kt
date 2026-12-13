@@ -32,10 +32,11 @@ enum class WidgetLayoutVariant(
     val isWide: Boolean get() = referenceSize.width >= WIDE_THRESHOLD
 
     /**
-     * Compact grid used when more slots are configured than [fieldCapacity] shows: small cells
-     * (label over value and reset time), about three rows per 1×2 cell span of height. It always
-     * has two columns, even when wide, so slots configured as pairs (one account's 5-hour and
-     * weekly windows) stay side by side on one row. A two-row widget then shows six slots.
+     * Compact grid used when more slots are configured than [fieldCapacity] shows. Cells keep the
+     * regular grid's text sizes; the grid fits more by dropping the vertical whitespace between
+     * rows, so a two-row widget holds three rows of slots and taller widgets four. It always has
+     * two columns, even when wide, so slots configured as pairs (one account's 5-hour and weekly
+     * windows) stay side by side on one row. A two-row widget then shows six slots.
      */
     val compactColumns: Int get() = COMPACT_COLUMNS
 
@@ -43,8 +44,7 @@ enum class WidgetLayoutVariant(
         get() = when (rows) {
             1 -> 1
             2 -> 3
-            3 -> 5
-            else -> 7
+            else -> 4
         }
 
     val compactCapacity: Int get() = minOf(WIDGET_MAX_FIELDS, compactColumns * compactRows)
