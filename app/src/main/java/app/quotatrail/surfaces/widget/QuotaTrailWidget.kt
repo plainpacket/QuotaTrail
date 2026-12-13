@@ -97,6 +97,7 @@ internal fun QuotaTrailWidgetContent(
         ) {
             when {
                 state.isUnconfigured -> UnconfiguredWidgetContent(context, state)
+                layoutVariant.usesCompactGrid(state.fields.size) -> CompactGridContent(context, state, layoutVariant)
                 else -> when (layoutVariant) {
                     WidgetLayoutVariant.ThreeByOne -> ThreeByOneContent(context, state)
                     WidgetLayoutVariant.FourByOne -> FourByOneContent(context, state)
@@ -116,7 +117,65 @@ internal fun QuotaTrailWidgetContent(
 
 /** Returns the configured fields that fit the current widget size. */
 private fun WidgetQuotaState.displayedFields(variant: WidgetLayoutVariant): List<WidgetField> =
-    fields.take(variant.fieldCapacity)
+    fields.take(variant.visibleFieldCount(fields.size))
+
+// ---------- Compact: header + small cells, for more slots than the regular grid holds ----------
+@Composable
+private fun CompactGridContent(context: Context, state: WidgetQuotaState, variant: WidgetLayoutVariant) {
+    val fields = state.displayedFields(variant)
+    val columns = variant.compactColumns
+    val rows = (fields.size + columns - 1) / columns
+    Column(modifier = GlanceModifier.fillMaxSize()) {
+        WidgetHeaderRow(context, state, GlanceModifier.padding(horizontal = 4.dp).padding(top = 2.dp))
+        Spacer(GlanceModifier.height(2.dp))
+        for (row in 0 until rows) {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                verticalAlignment = Alignment.Vertical.CenterVertically,
+            ) {
+                for (column in 0 until columns) {
+                    if (column > 0) CompactColumnDivider()
+                    CompactFieldCell(context, fields.getOrNull(row * columns + column), GlanceModifier.defaultWeight())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactFieldCell(context: Context, field: WidgetField?, modifier: GlanceModifier) {
+    Column(
+        modifier = modifier.fillMaxHeight().padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.Vertical.CenterVertically,
+    ) {
+        if (field == null) return@Column
+        Text(
+            text = field.titleText(context),
+            style = TextStyle(color = WidgetMutedTextProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
+            maxLines = 1,
+        )
+        Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Text(
+                text = field.valueText(context),
+                style = TextStyle(color = field.tone.percentProvider(), fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.width(4.dp))
+            Text(
+                text = field.cellResetText(context).orEmpty(),
+                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactColumnDivider() {
+    Box(
+        modifier = GlanceModifier.width(1.dp).height(22.dp).background(WidgetDividerSoftProvider),
+    ) {}
+}
 
 @Composable
 private fun ThreeByOneContent(context: Context, state: WidgetQuotaState) {
@@ -581,6 +640,16 @@ private fun WidgetField.resetLine(context: Context): String? =
 /** Bare reset stamp (short date + time) without the "Reset" prefix — for the narrow header/grid cells. */
 private fun WidgetField.compactResetTime(context: Context): String? =
     resetAt?.formatShortDateTime(context)
+
+/** Shortest reset text for compact cells: the time when it is within a day, else the date. */
+private fun WidgetField.cellResetText(context: Context, now: Instant = Instant.now()): String? {
+    val reset = resetAt ?: return null
+    if (reset.isBefore(now.plus(java.time.Duration.ofHours(24)))) return reset.formatShortTime(context)
+    val locale = context.resources.configuration.locales[0]
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "Md"), locale)
+        .withZone(ZoneId.systemDefault())
+        .format(reset)
+}
 
 private fun WidgetQuotaState.headerStatusResetLine(context: Context, field: WidgetField?): String {
     val status = context.getString(statusLabelResId())

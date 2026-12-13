@@ -31,6 +31,30 @@ enum class WidgetLayoutVariant(
 
     val isWide: Boolean get() = referenceSize.width >= WIDE_THRESHOLD
 
+    /**
+     * Compact grid used when more slots are configured than [fieldCapacity] shows: small cells
+     * (label over value and reset time), three columns when wide and two when narrow, about
+     * three rows per 1×2 cell span of height. A two-row widget then shows six (narrow) or eight
+     * (wide) slots.
+     */
+    val compactColumns: Int get() = if (isWide) 3 else 2
+
+    val compactRows: Int
+        get() = when (rows) {
+            1 -> 1
+            2 -> 3
+            3 -> 5
+            else -> 7
+        }
+
+    val compactCapacity: Int get() = minOf(WIDGET_MAX_FIELDS, compactColumns * compactRows)
+
+    /** The 3×1 size has no room for a grid; every other size switches once slots overflow. */
+    fun usesCompactGrid(fieldCount: Int): Boolean = this != ThreeByOne && fieldCount > fieldCapacity
+
+    fun visibleFieldCount(fieldCount: Int): Int =
+        minOf(fieldCount, if (usesCompactGrid(fieldCount)) compactCapacity else fieldCapacity)
+
     companion object {
         /** Reference set for SizeMode.Responsive: one per variant. */
         val referenceSizes: Set<DpSize> = entries.map { it.referenceSize }.toSet()

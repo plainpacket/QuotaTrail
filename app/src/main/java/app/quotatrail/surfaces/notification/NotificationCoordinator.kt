@@ -74,6 +74,9 @@ data class NotificationRequest(
     val title: NotificationText,
     val body: NotificationText,
     val publicTitle: NotificationText? = null,
+    /** Lock-screen body and lines; the private ones are used when null. */
+    val publicBody: NotificationText? = null,
+    val publicExpandedLines: List<NotificationText>? = null,
     val pendingIntent: NotificationPendingIntentMetadata,
     val ongoing: Boolean,
     val actions: List<NotificationAction> = emptyList(),
@@ -117,7 +120,8 @@ class NotificationCoordinator(
         val displayStates = accountStates.ifEmpty { listOfNotNull(states.firstOrNull()) }
         val singleState = displayStates.singleOrNull()
         val aggregate = displayStates.size > 1
-        val labels = surfaceLabels(displayStates)
+        val labels = surfaceLabels(displayStates, useNames = true)
+        val publicLabels = surfaceLabels(displayStates, useNames = false)
         val title = when {
             aggregate -> joinInline(displayStates.map { aggregateSummary(it, labels) })
             singleState != null -> identityTitle(singleState, fallbackResId = R.string.notification_status_title)
@@ -139,7 +143,9 @@ class NotificationCoordinator(
             channelId = NotificationChannels.STATUS_CHANNEL_ID,
             title = title,
             body = body,
-            publicTitle = title.takeIf { aggregate },
+            publicTitle = if (aggregate) joinInline(displayStates.map { aggregateSummary(it, publicLabels) }) else null,
+            publicBody = if (aggregate) joinLines(displayStates.map { compactAccountLine(it, publicLabels) }) else null,
+            publicExpandedLines = if (aggregate) aggregateExpandedLines(displayStates, publicLabels) else null,
             pendingIntent = homePendingIntent(STATUS_PENDING_INTENT_REQUEST_CODE),
             ongoing = true,
             actions = listOf(refreshAllAction()),
@@ -148,17 +154,20 @@ class NotificationCoordinator(
     }
 
     /**
-     * Provider name per account, numbered when a provider has several accounts. The aggregate
-     * notification can show on the lock screen, so it never uses the account display name.
+     * Label per account: the user's name for it when [useNames], else the provider name, numbered
+     * when a provider has several accounts. The lock-screen copy is built with names off.
      */
-    private fun surfaceLabels(states: List<CurrentQuotaState>): Map<LocalAccountId, String> {
+    private fun surfaceLabels(states: List<CurrentQuotaState>, useNames: Boolean): Map<LocalAccountId, String> {
         val accounts = states.mapNotNull { it.account }
         val ordinals = AccountSurfaceLabels.ordinals(accounts)
         return accounts.associate { account ->
-            account.localAccountId to AccountSurfaceLabels.label(
-                ProviderRegistry.displayNameFor(account.providerId),
-                ordinals[account.localAccountId],
-            )
+            val providerName = ProviderRegistry.displayNameFor(account.providerId)
+            val ordinal = ordinals[account.localAccountId]
+            account.localAccountId to if (useNames) {
+                AccountSurfaceLabels.label(account, providerName, ordinal)
+            } else {
+                AccountSurfaceLabels.label(providerName, ordinal)
+            }
         }
     }
 

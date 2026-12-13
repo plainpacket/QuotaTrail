@@ -76,12 +76,18 @@ class WidgetQuotaStateFactory(
                 windowId = projection.configuration.windowId,
                 notificationPreferences = notificationPreferences,
             ) ?: return@mapNotNull null
-            // Two accounts of one provider would otherwise both read "Claude · 5h".
-            val ordinal = projection.state.account?.localAccountId?.let(accountOrdinals::get)
-            if (ordinal == null || field.providerName == null) {
+            // The account's own name, or "Claude #2" so two accounts of one provider differ.
+            val account = projection.state.account
+            if (account == null || field.providerName == null) {
                 field
             } else {
-                field.copy(providerName = AccountSurfaceLabels.label(field.providerName, ordinal))
+                field.copy(
+                    providerName = AccountSurfaceLabels.label(
+                        account = account,
+                        providerName = field.providerName,
+                        ordinal = accountOrdinals[account.localAccountId],
+                    ),
+                )
             }
         }.take(WIDGET_MAX_FIELDS)
         if (projectedFields.isEmpty()) return unconfigured(hasAccounts)

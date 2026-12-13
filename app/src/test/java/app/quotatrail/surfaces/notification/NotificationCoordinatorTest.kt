@@ -286,12 +286,19 @@ class NotificationCoordinatorTest {
             ),
         ).single { it.channelId == NotificationChannels.STATUS_CHANNEL_ID }
 
-        val title = request.title.renderedTextForTest()
-        val body = request.body.renderedTextForTest()
-        val lines = request.expandedLines.map { it.renderedTextForTest() }
         assertTrue(request.ongoing)
-        assertEquals("Claude 0% · Codex 38%", title)
-        assertEquals("Claude · 5h 0% · 7-day 44%\nCodex · 5h 38% · 7-day 72%", body)
+        // The private notification uses the names the user gave the accounts.
+        assertEquals("Claude account 0% · Codex account 38%", request.title.renderedTextForTest())
+        assertEquals(
+            "Claude account · 5h 0% · Renews 05/23, 5:00 PM",
+            request.expandedLines.first().renderedTextForTest(),
+        )
+        // The lock-screen copy never does.
+        val publicTitle = request.publicTitle!!.renderedTextForTest()
+        val publicBody = request.publicBody!!.renderedTextForTest()
+        val publicLines = request.publicExpandedLines!!.map { it.renderedTextForTest() }
+        assertEquals("Claude 0% · Codex 38%", publicTitle)
+        assertEquals("Claude · 5h 0% · 7-day 44%\nCodex · 5h 38% · 7-day 72%", publicBody)
         assertEquals(
             listOf(
                 "Claude · 5h 0% · Renews 05/23, 5:00 PM",
@@ -299,11 +306,11 @@ class NotificationCoordinatorTest {
                 "Codex · 5h 38% · Renews 05/23, 5:00 PM",
                 "Codex · 7-day 72% · Renews 05/29, 12:00 AM",
             ),
-            lines,
+            publicLines,
         )
-        val everything = (listOf(title, body) + lines).joinToString("\n")
-        assertFalse("aggregate notification must not expose Claude alias", everything.contains("Claude account"))
-        assertFalse("aggregate notification must not expose Codex alias", everything.contains("Codex account"))
+        val everything = (listOf(publicTitle, publicBody) + publicLines).joinToString("\n")
+        assertFalse("lock-screen copy must not expose Claude alias", everything.contains("Claude account"))
+        assertFalse("lock-screen copy must not expose Codex alias", everything.contains("Codex account"))
         assertEquals(1, request.actions.size)
         assertEquals(NotificationActionType.RefreshAllQuota, request.actions.single().intent.action)
         assertEquals("Refresh all", request.actions.single().title.renderedTextForTest())
@@ -329,8 +336,8 @@ class NotificationCoordinatorTest {
 
         val request = statusRequest(listOf(codex, claudeFirst, claudeSecond))
 
-        assertEquals("Codex 38% · Claude #1 0% · Claude #2 60%", request.title.renderedTextForTest())
-        assertEquals(request.title, request.publicTitle)
+        assertEquals("Codex Main 38% · Personal 0% · Team 60%", request.title.renderedTextForTest())
+        assertEquals("Codex 38% · Claude #1 0% · Claude #2 60%", request.publicTitle!!.renderedTextForTest())
         assertEquals(
             listOf(
                 "Codex · 5h 38% · Renews 05/23, 5:00 PM",
@@ -340,10 +347,30 @@ class NotificationCoordinatorTest {
                 "Claude #2 · 5h 60% · Renews 05/23, 5:00 PM",
                 "Claude #2 · 7-day 90% · Renews 05/29, 12:00 AM",
             ),
-            request.expandedLines.map { it.renderedTextForTest() },
+            request.publicExpandedLines!!.map { it.renderedTextForTest() },
         )
-        val body = request.body.renderedTextForTest()
-        assertFalse(body.contains("Personal") || body.contains("Team"))
+        assertEquals(
+            "Personal · 5h 0% · Renews 05/23, 5:00 PM",
+            request.expandedLines[2].renderedTextForTest(),
+        )
+        val publicBody = request.publicBody!!.renderedTextForTest()
+        assertFalse(publicBody.contains("Personal") || publicBody.contains("Team"))
+    }
+
+    @Test
+    fun `generated account names fall back to the numbered provider label`() {
+        val states = listOf(
+            state(providerId = "claude", localAccountId = "claude-1", accountDisplayName = "Claude", weeklyUsedPercent = 0)
+                .createdAt("2026-05-01T00:00:00Z"),
+            state(providerId = "claude", localAccountId = "claude-2", accountDisplayName = "Claude #2", weeklyUsedPercent = 0)
+                .createdAt("2026-05-02T00:00:00Z"),
+            state(providerId = "codex", localAccountId = "codex-1", accountDisplayName = "me@example.com", weeklyUsedPercent = 0),
+        )
+
+        assertEquals(
+            "Claude #1 38% · Claude #2 38% · Codex 38%",
+            statusRequest(states).title.renderedTextForTest(),
+        )
     }
 
     @Test
@@ -359,7 +386,7 @@ class NotificationCoordinatorTest {
             ).createdAt("2026-05-0${index}T00:00:00Z")
         }
 
-        val lines = statusRequest(states).expandedLines.map { it.renderedTextForTest() }
+        val lines = statusRequest(states).publicExpandedLines!!.map { it.renderedTextForTest() }
 
         assertEquals(
             listOf(
@@ -379,7 +406,7 @@ class NotificationCoordinatorTest {
                 .createdAt("2026-05-0${index}T00:00:00Z")
         }
 
-        val lines = statusRequest(states).expandedLines.map { it.renderedTextForTest() }
+        val lines = statusRequest(states).publicExpandedLines!!.map { it.renderedTextForTest() }
 
         assertEquals(6, lines.size)
         assertEquals("Claude #5 · 5h 100% · 7-day 100%", lines[4])

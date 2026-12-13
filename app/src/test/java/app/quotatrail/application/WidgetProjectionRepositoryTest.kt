@@ -63,7 +63,7 @@ class WidgetProjectionRepositoryTest {
     }
 
     @Test
-    fun `all configured slots past four reach the widget and same-provider accounts are numbered`() = runTest {
+    fun `all configured slots past four reach the widget with account names or numbers`() = runTest {
         withRepository { db, repository ->
             db.providerAccountDao().upsert(account(localAccountId = "codex-1", displayName = "Codex", providerId = "codex"))
             db.providerAccountDao().upsert(
@@ -77,7 +77,7 @@ class WidgetProjectionRepositoryTest {
             db.providerAccountDao().upsert(
                 account(
                     localAccountId = "claude-a",
-                    displayName = "Team",
+                    displayName = "Claude #2",
                     providerId = "claude",
                     createdAt = Instant.parse("2026-05-02T00:00:00Z"),
                 ),
@@ -98,7 +98,7 @@ class WidgetProjectionRepositoryTest {
 
             assertEquals(6, state.fields.size)
             assertEquals(
-                listOf("Codex", "Codex", "Claude #1", "Claude #1", "Claude #2", "Claude #2"),
+                listOf("Codex", "Codex", "Personal", "Personal", "Claude #2", "Claude #2"),
                 state.fields.map { it.providerName },
             )
             assertEquals(listOf("codex-1", "claude-b", "claude-a"), state.refreshAccountIds)

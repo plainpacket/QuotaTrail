@@ -130,13 +130,15 @@ class AndroidNotificationRenderer(
         }
 
         // A single-account private title may contain an alias, so it gets the generic public title.
-        // Aggregate requests provide an explicitly safe provider/quota title with no aliases.
+        // Aggregate requests provide a separate public title, body, and lines with no account names.
         val publicTitle = request.publicTitle?.resolve(appContext)
             ?: appContext.getString(R.string.notification_status_title)
+        val publicBody = request.publicBody?.resolve(appContext) ?: resolvedBody
+        val publicLines = request.publicExpandedLines ?: request.expandedLines
         val publicVersion = NotificationCompat.Builder(appContext, request.channelId)
             .setSmallIcon(R.drawable.ic_notification_status)
             .setContentTitle(publicTitle)
-            .setContentText(resolvedBody)
+            .setContentText(publicBody)
             .setContentIntent(contentPendingIntent(request.pendingIntent))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -145,7 +147,7 @@ class AndroidNotificationRenderer(
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        applyExpandedStyle(publicVersion, publicTitle, resolvedBody, request.expandedLines)
+        applyExpandedStyle(publicVersion, publicTitle, publicBody, publicLines)
 
         builder
             .setCategory(NotificationCompat.CATEGORY_STATUS)
