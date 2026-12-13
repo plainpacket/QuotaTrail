@@ -1,5 +1,7 @@
 package app.quotatrail.surfaces.widget
 
+import app.quotatrail.domain.model.AccountSurfaceLabels
+import app.quotatrail.domain.model.LocalAccountId
 import app.quotatrail.domain.quota.CurrentQuotaState
 import app.quotatrail.domain.quota.CurrentQuotaStatus
 import app.quotatrail.domain.quota.QuotaWindow
@@ -67,12 +69,20 @@ class WidgetQuotaStateFactory(
         projections: List<WidgetSlotProjection>,
         notificationPreferences: NotificationPreferences = NotificationPreferences(),
         hasAccounts: Boolean = true,
+        accountOrdinals: Map<LocalAccountId, Int> = emptyMap(),
     ): WidgetQuotaState {
         val projectedFields = projections.mapNotNull { projection ->
-            projection.state.buildField(
+            val field = projection.state.buildField(
                 windowId = projection.configuration.windowId,
                 notificationPreferences = notificationPreferences,
-            )
+            ) ?: return@mapNotNull null
+            // Two accounts of one provider would otherwise both read "Claude · 5h".
+            val ordinal = projection.state.account?.localAccountId?.let(accountOrdinals::get)
+            if (ordinal == null || field.providerName == null) {
+                field
+            } else {
+                field.copy(providerName = AccountSurfaceLabels.label(field.providerName, ordinal))
+            }
         }.take(WIDGET_MAX_FIELDS)
         if (projectedFields.isEmpty()) return unconfigured(hasAccounts)
 

@@ -64,7 +64,7 @@ class AndroidNotificationRendererSecurityTest {
     @Test
     fun `aggregate status notification exposes both safe provider summaries on lock screen`() {
         val safePublicTitle = NotificationText(
-            R.string.notification_status_two_accounts_title_format,
+            R.string.notification_status_accounts_inline_format,
             listOf(
                 NotificationText(
                     R.string.notification_status_provider_quota_format,
@@ -82,7 +82,7 @@ class AndroidNotificationRendererSecurityTest {
                 title = safePublicTitle,
                 publicTitle = safePublicTitle,
                 body = NotificationText(
-                    R.string.notification_status_two_accounts_body_format,
+                    R.string.notification_status_accounts_lines_format,
                     listOf("Claude · 0% left", "Codex · 38% left"),
                 ),
             ),

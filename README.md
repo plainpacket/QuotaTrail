@@ -57,9 +57,13 @@ most one per 20 seconds, and plotted as a point; records older than 7 days are d
 cannot recover earlier usage and shows gaps where no check ran.
 
 Each widget slot can select its own account and quota window. A new widget starts with two slots;
-more can be added, up to eight. Smaller widget sizes show fewer slots.
+more can be added, up to eight. A widget shows four slots at two rows tall, six at three rows, and
+eight at four rows; resize it on the home screen to see more.
 
-Enable notifications in Android to use the ongoing status display and alerts. A quota alert is sent
+Enable notifications in Android to use the ongoing status display and alerts. The ongoing
+notification lists every connected account. When a provider has more than one account, the
+notification and widget number them in sign-in order (`Claude #1`, `Claude #2`) instead of showing
+account names. A quota alert is sent
 once per level in each quota window cycle, and no more than once an hour for the same window.
 Account errors repeat at most once a day until resolved. Claude sign-ins end about four weeks after
 login regardless of use; QuotaTrail warns three days ahead. Lock-screen visibility also depends on

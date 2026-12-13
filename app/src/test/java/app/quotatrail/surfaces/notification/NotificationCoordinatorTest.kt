@@ -288,37 +288,102 @@ class NotificationCoordinatorTest {
 
         val title = request.title.renderedTextForTest()
         val body = request.body.renderedTextForTest()
+        val lines = request.expandedLines.map { it.renderedTextForTest() }
         assertTrue(request.ongoing)
-        assertTrue("collapsed title should show Claude quota: $title", title.contains("Claude 0%"))
-        assertTrue("collapsed title should show Codex quota: $title", title.contains("Codex 38%"))
-        assertTrue("expanded body should show Claude: $body", body.contains("Claude"))
-        assertTrue("expanded body should show Codex: $body", body.contains("Codex"))
-        assertTrue(
-            "Claude line should show exhausted 5h quota and renewal: $body",
-            body.contains("5h 0% · Renews 05/23, 5:00 PM"),
+        assertEquals("Claude 0% · Codex 38%", title)
+        assertEquals("Claude · 5h 0% · 7-day 44%\nCodex · 5h 38% · 7-day 72%", body)
+        assertEquals(
+            listOf(
+                "Claude · 5h 0% · Renews 05/23, 5:00 PM",
+                "Claude · 7-day 44% · Renews 05/29, 12:00 AM",
+                "Codex · 5h 38% · Renews 05/23, 5:00 PM",
+                "Codex · 7-day 72% · Renews 05/29, 12:00 AM",
+            ),
+            lines,
         )
-        assertTrue(
-            "Claude line should show 7-day quota and renewal: $body",
-            body.contains("7-day 44% · Renews 05/29, 12:00 AM"),
-        )
-        assertTrue(
-            "Codex line should show 5h quota and renewal: $body",
-            body.contains("5h 38% · Renews 05/23, 5:00 PM"),
-        )
-        assertTrue(
-            "Codex line should show 7-day quota and renewal: $body",
-            body.contains("7-day 72% · Renews 05/29, 12:00 AM"),
-        )
-        assertFalse("aggregate notification must not expose Claude alias", body.contains("Claude account"))
-        assertFalse("aggregate notification must not expose Codex alias", body.contains("Codex account"))
+        val everything = (listOf(title, body) + lines).joinToString("\n")
+        assertFalse("aggregate notification must not expose Claude alias", everything.contains("Claude account"))
+        assertFalse("aggregate notification must not expose Codex alias", everything.contains("Codex account"))
         assertEquals(1, request.actions.size)
         assertEquals(NotificationActionType.RefreshAllQuota, request.actions.single().intent.action)
         assertEquals("Refresh all", request.actions.single().title.renderedTextForTest())
-        assertEquals(4, request.expandedLines.size)
+    }
+
+    @Test
+    fun `status notification lists every account and numbers accounts of the same provider`() {
+        val codex = state(providerId = "codex", localAccountId = "codex-1", usedPercent = 62, weeklyUsedPercent = 28)
+        val claudeFirst = state(
+            providerId = "claude",
+            localAccountId = "claude-b",
+            accountDisplayName = "Personal",
+            usedPercent = 100,
+            weeklyUsedPercent = 56,
+        ).createdAt("2026-05-01T00:00:00Z")
+        val claudeSecond = state(
+            providerId = "claude",
+            localAccountId = "claude-a",
+            accountDisplayName = "Team",
+            usedPercent = 40,
+            weeklyUsedPercent = 10,
+        ).createdAt("2026-05-02T00:00:00Z")
+
+        val request = statusRequest(listOf(codex, claudeFirst, claudeSecond))
+
+        assertEquals("Codex 38% · Claude #1 0% · Claude #2 60%", request.title.renderedTextForTest())
+        assertEquals(request.title, request.publicTitle)
         assertEquals(
-            "Claude · 5h 0% · Renews 05/23, 5:00 PM",
-            request.expandedLines.first().renderedTextForTest(),
+            listOf(
+                "Codex · 5h 38% · Renews 05/23, 5:00 PM",
+                "Codex · 7-day 72% · Renews 05/29, 12:00 AM",
+                "Claude #1 · 5h 0% · Renews 05/23, 5:00 PM",
+                "Claude #1 · 7-day 44% · Renews 05/29, 12:00 AM",
+                "Claude #2 · 5h 60% · Renews 05/23, 5:00 PM",
+                "Claude #2 · 7-day 90% · Renews 05/29, 12:00 AM",
+            ),
+            request.expandedLines.map { it.renderedTextForTest() },
         )
+        val body = request.body.renderedTextForTest()
+        assertFalse(body.contains("Personal") || body.contains("Team"))
+    }
+
+    @Test
+    fun `status notification switches to one line per account when windows do not fit`() {
+        val states = listOf(
+            state(providerId = "codex", localAccountId = "codex-1", usedPercent = 10, weeklyUsedPercent = 20),
+        ) + (1..3).map { index ->
+            state(
+                providerId = "claude",
+                localAccountId = "claude-$index",
+                usedPercent = index * 10,
+                weeklyUsedPercent = null,
+            ).createdAt("2026-05-0${index}T00:00:00Z")
+        }
+
+        val lines = statusRequest(states).expandedLines.map { it.renderedTextForTest() }
+
+        assertEquals(
+            listOf(
+                "Codex · 5h 90% · 7-day 80%",
+                "Claude #1 · 5h 90% · 7-day —",
+                "Claude #2 · 5h 80% · 7-day —",
+                "Claude #3 · 5h 70% · 7-day —",
+            ),
+            lines,
+        )
+    }
+
+    @Test
+    fun `status notification folds accounts past six lines into a count`() {
+        val states = (1..8).map { index ->
+            state(providerId = "claude", localAccountId = "claude-$index", usedPercent = 0, weeklyUsedPercent = 0)
+                .createdAt("2026-05-0${index}T00:00:00Z")
+        }
+
+        val lines = statusRequest(states).expandedLines.map { it.renderedTextForTest() }
+
+        assertEquals(6, lines.size)
+        assertEquals("Claude #5 · 5h 100% · 7-day 100%", lines[4])
+        assertEquals("+3 more accounts", lines[5])
     }
 
     @Test
@@ -425,6 +490,19 @@ class NotificationCoordinatorTest {
         listOf(title, body)
             .map { it.renderedTextForTest() }
             .joinToString(separator = " ")
+
+    private fun statusRequest(states: List<CurrentQuotaState>): NotificationRequest =
+        orchestrator.buildRequests(
+            state = states.first(),
+            statusStates = states,
+            options = NotificationRequestOptions(
+                notificationPermissionAvailable = true,
+                statusNotificationEnabled = true,
+            ),
+        ).single { it.channelId == NotificationChannels.STATUS_CHANNEL_ID }
+
+    private fun CurrentQuotaState.createdAt(value: String): CurrentQuotaState =
+        copy(account = account?.copy(createdAt = Instant.parse(value)))
 
     private fun NotificationText.renderedTextForTest(): String {
         val context = RuntimeEnvironment.getApplication()

@@ -225,8 +225,8 @@ class UsageStatusPublisherTest {
 
         val request = sink.requests.single()
         assertEquals(NotificationChannels.STATUS_CHANNEL_ID, request.channelId)
-        assertEquals(app.quotatrail.R.string.notification_status_two_accounts_title_format, request.title.resourceId)
-        assertEquals(app.quotatrail.R.string.notification_status_two_accounts_body_format, request.body.resourceId)
+        assertEquals(app.quotatrail.R.string.notification_status_accounts_inline_format, request.title.resourceId)
+        assertEquals(app.quotatrail.R.string.notification_status_accounts_lines_format, request.body.resourceId)
         assertTrue(request.ongoing)
     }
 

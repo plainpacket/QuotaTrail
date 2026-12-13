@@ -40,14 +40,16 @@ signed with the same private key.
   on every background quota poll.
 - Non-status notifications are `VISIBILITY_SECRET`. The persistent status notification is private
   and has a separate public lock-screen version containing Claude/Codex quota and freshness text but
-  no account alias. When both providers are connected, one ongoing notification shows both.
+  no account alias. One ongoing notification shows every connected account; several accounts of
+  one provider are numbered in sign-in order (`Claude #1`, `Claude #2`) rather than named.
 - Its private `Refresh all` action uses an immutable explicit PendingIntent to a non-exported receiver;
   the receiver only queues constrained unique WorkManager refresh work and accepts no credentials.
 - Each displayed 5h/7-day item may expose the provider-supplied reset timestamp converted to the
   device time zone. Missing reset data is labeled unavailable and is never inferred.
 - The widget advertises both home-screen and keyguard categories. Its exported configuration activity
   verifies that the supplied widget ID belongs to this app's receiver. Widget headers always show
-  only the provider name (Claude or Codex), never the account alias. Every configured widget size
+  only the provider name (Claude or Codex), never the account alias; slots from several accounts of
+  one provider use the same `#n` numbering as the notification. Every configured widget size
   also shows the latest successful quota snapshot time as `Updated ...`.
 - The WorkManager foreground-service permission contributed by a dependency is removed.
 - The Gradle wrapper distribution is pinned by SHA-256, and dependency verification metadata is

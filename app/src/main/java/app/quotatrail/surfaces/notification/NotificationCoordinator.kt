@@ -3,6 +3,8 @@ package app.quotatrail.surfaces.notification
 import android.app.PendingIntent
 import androidx.annotation.StringRes
 import app.quotatrail.R
+import app.quotatrail.domain.model.AccountSurfaceLabels
+import app.quotatrail.domain.model.LocalAccountId
 import app.quotatrail.domain.quota.CurrentQuotaState
 import app.quotatrail.domain.quota.CurrentQuotaStatus
 import app.quotatrail.domain.quota.QuotaWindowDisplayKind
@@ -111,22 +113,25 @@ class NotificationCoordinator(
     }
 
     private fun statusRequest(states: List<CurrentQuotaState>): NotificationRequest {
-        val visibleStates = states
-            .filter { it.account != null }
-            .take(MAX_STATUS_ACCOUNTS)
-        val fallbackState = states.firstOrNull()
-        val displayStates = visibleStates.ifEmpty { listOfNotNull(fallbackState) }
+        val accountStates = states.filter { it.account != null }
+        val displayStates = accountStates.ifEmpty { listOfNotNull(states.firstOrNull()) }
         val singleState = displayStates.singleOrNull()
         val aggregate = displayStates.size > 1
+        val labels = surfaceLabels(displayStates)
         val title = when {
-            aggregate -> multiStatusTitle(displayStates)
+            aggregate -> joinInline(displayStates.map { aggregateSummary(it, labels) })
             singleState != null -> identityTitle(singleState, fallbackResId = R.string.notification_status_title)
             else -> NotificationText(R.string.notification_status_title)
         }
         val body = when {
-            aggregate -> multiStatusBody(displayStates)
+            aggregate -> joinLines(displayStates.map { compactAccountLine(it, labels) })
             singleState != null -> statusBody(singleState)
             else -> NotificationText(R.string.notification_status_body_no_data)
+        }
+        val expandedLines = when {
+            aggregate -> aggregateExpandedLines(displayStates, labels)
+            singleState != null -> dualWindowStatusLines(singleState).ifEmpty { listOf(statusBody(singleState)) }
+            else -> emptyList()
         }
 
         return NotificationRequest(
@@ -138,31 +143,115 @@ class NotificationCoordinator(
             pendingIntent = homePendingIntent(STATUS_PENDING_INTENT_REQUEST_CODE),
             ongoing = true,
             actions = listOf(refreshAllAction()),
-            expandedLines = statusExpandedLines(displayStates),
+            expandedLines = expandedLines,
         )
     }
 
-    private fun statusExpandedLines(states: List<CurrentQuotaState>): List<NotificationText> {
-        val aggregate = states.size > 1
-        return states.flatMap { state ->
-            val windowLines = dualWindowStatusLines(state)
-            val lines = windowLines.ifEmpty { listOf(statusBody(state)) }
-            if (!aggregate) {
-                lines
-            } else {
-                val providerName = state.account
-                    ?.providerId
-                    ?.let(ProviderRegistry::displayNameFor)
-                    ?: return@flatMap lines
-                lines.map { line ->
-                    NotificationText(
-                        resourceId = R.string.notification_status_provider_line_format,
-                        formatArgs = listOf(providerName, line),
-                    )
-                }
-            }
+    /**
+     * Provider name per account, numbered when a provider has several accounts. The aggregate
+     * notification can show on the lock screen, so it never uses the account display name.
+     */
+    private fun surfaceLabels(states: List<CurrentQuotaState>): Map<LocalAccountId, String> {
+        val accounts = states.mapNotNull { it.account }
+        val ordinals = AccountSurfaceLabels.ordinals(accounts)
+        return accounts.associate { account ->
+            account.localAccountId to AccountSurfaceLabels.label(
+                ProviderRegistry.displayNameFor(account.providerId),
+                ordinals[account.localAccountId],
+            )
         }
     }
+
+    private fun Map<LocalAccountId, String>.labelFor(state: CurrentQuotaState): String? =
+        state.account?.localAccountId?.let(::get)
+
+    /**
+     * One line per quota window while every account fits; otherwise one line per account. The
+     * expanded view shows at most [MAX_EXPANDED_LINES] lines, so the rest collapse into "+N more".
+     */
+    private fun aggregateExpandedLines(
+        states: List<CurrentQuotaState>,
+        labels: Map<LocalAccountId, String>,
+    ): List<NotificationText> {
+        val perWindow = states.flatMap { state ->
+            val lines = dualWindowStatusLines(state).ifEmpty { listOf(statusBody(state)) }
+            val label = labels.labelFor(state) ?: return@flatMap lines
+            lines.map { line -> labelled(label, line) }
+        }
+        if (perWindow.size <= MAX_EXPANDED_LINES) return perWindow
+
+        val perAccount = states.map { compactAccountLine(it, labels) }
+        if (perAccount.size <= MAX_EXPANDED_LINES) return perAccount
+        val shown = perAccount.take(MAX_EXPANDED_LINES - 1)
+        return shown + NotificationText(
+            resourceId = R.string.notification_status_more_accounts_format,
+            formatArgs = listOf(perAccount.size - shown.size),
+        )
+    }
+
+    /** "Claude #2 · 5h 40% · 7-day 72%", or the status line for accounts without both windows. */
+    private fun compactAccountLine(
+        state: CurrentQuotaState,
+        labels: Map<LocalAccountId, String>,
+    ): NotificationText {
+        val windows = compactWindowsText(state)
+        val label = labels.labelFor(state) ?: return windows ?: statusBody(state)
+        return labelled(label, windows ?: statusBody(state))
+    }
+
+    private fun compactWindowsText(state: CurrentQuotaState): NotificationText? {
+        val (fiveHour, sevenDay) = dualWindows(state) ?: return null
+        return NotificationText(
+            resourceId = R.string.notification_status_accounts_inline_format,
+            formatArgs = listOf(
+                compactWindowText(R.string.notification_status_window_five_hour, fiveHour),
+                compactWindowText(R.string.notification_status_window_seven_day, sevenDay),
+            ),
+        )
+    }
+
+    private fun compactWindowText(@StringRes labelResId: Int, window: QuotaWindow?): NotificationText {
+        val label = NotificationText(labelResId)
+        val percent = window?.displayablePercent()
+            ?: return NotificationText(R.string.notification_status_window_compact_unavailable_format, listOf(label))
+        return NotificationText(R.string.notification_status_window_compact_format, listOf(label, percent))
+    }
+
+    /** Collapsed-title entry: "Codex 38%", "Claude #2 $9.49", or just the label. */
+    private fun aggregateSummary(
+        state: CurrentQuotaState,
+        labels: Map<LocalAccountId, String>,
+    ): NotificationText {
+        val label = labels.labelFor(state) ?: return NotificationText(R.string.notification_status_title)
+        val window = state.primaryWindow
+        val value: Any? = when {
+            window == null -> null
+            window.displayKind == QuotaWindowDisplayKind.Balance ->
+                formatProviderBalance(window.balanceAmount, window.balanceCurrency)
+            else -> window.displayPercent
+        }
+        return when (value) {
+            null -> NotificationText(R.string.notification_status_provider_only_format, listOf(label))
+            is Int -> NotificationText(R.string.notification_status_account_percent_format, listOf(label, value))
+            else -> NotificationText(R.string.notification_status_provider_quota_format, listOf(label, value))
+        }
+    }
+
+    private fun labelled(label: String, line: NotificationText): NotificationText =
+        NotificationText(
+            resourceId = R.string.notification_status_provider_line_format,
+            formatArgs = listOf(label, line),
+        )
+
+    private fun joinInline(parts: List<NotificationText>): NotificationText =
+        parts.reduce { joined, part ->
+            NotificationText(R.string.notification_status_accounts_inline_format, listOf(joined, part))
+        }
+
+    private fun joinLines(parts: List<NotificationText>): NotificationText =
+        parts.reduce { joined, part ->
+            NotificationText(R.string.notification_status_accounts_lines_format, listOf(joined, part))
+        }
 
     private fun refreshAllAction(): NotificationAction =
         NotificationAction(
@@ -173,45 +262,6 @@ class NotificationCoordinator(
                 action = NotificationActionType.RefreshAllQuota,
             ),
         )
-
-    private fun multiStatusTitle(states: List<CurrentQuotaState>): NotificationText =
-        NotificationText(
-            resourceId = R.string.notification_status_two_accounts_title_format,
-            formatArgs = states.take(2).map(::providerQuotaSummary),
-        )
-
-    private fun multiStatusBody(states: List<CurrentQuotaState>): NotificationText =
-        NotificationText(
-            resourceId = R.string.notification_status_two_accounts_body_format,
-            formatArgs = states.take(2).map(::providerStatusLine),
-        )
-
-    private fun providerQuotaSummary(state: CurrentQuotaState): NotificationText {
-        val providerName = state.account
-            ?.providerId
-            ?.let(ProviderRegistry::displayNameFor)
-            ?: return NotificationText(R.string.notification_status_title)
-        val quota = quotaText(state)
-            ?: return NotificationText(
-                resourceId = R.string.notification_status_provider_only_format,
-                formatArgs = listOf(providerName),
-            )
-        return NotificationText(
-            resourceId = R.string.notification_status_provider_quota_format,
-            formatArgs = listOf(providerName, quota),
-        )
-    }
-
-    private fun providerStatusLine(state: CurrentQuotaState): NotificationText {
-        val providerName = state.account
-            ?.providerId
-            ?.let(ProviderRegistry::displayNameFor)
-            ?: return statusBody(state)
-        return NotificationText(
-            resourceId = R.string.notification_status_provider_line_format,
-            formatArgs = listOf(providerName, statusBody(state)),
-        )
-    }
 
     /**
      * "<provider>·<account>" so the persistent notification names which connected account it tracks
@@ -247,12 +297,21 @@ class NotificationCoordinator(
         )
     }
 
-    private fun dualWindowStatusLines(state: CurrentQuotaState): List<NotificationText> {
-        val providerId = state.account?.providerId ?: return emptyList()
-        if (providerId != ProviderRegistry.CLAUDE && providerId != ProviderRegistry.CODEX) return emptyList()
+    /** The 5h and 7-day windows for providers that report both; null for other providers. */
+    private fun dualWindows(state: CurrentQuotaState): Pair<QuotaWindow?, QuotaWindow?>? {
+        val providerId = state.account?.providerId ?: return null
+        if (providerId != ProviderRegistry.CLAUDE && providerId != ProviderRegistry.CODEX) return null
         val windows = state.snapshot?.windows.orEmpty()
-        val fiveHour = windows.firstOrNull { it.isFiveHourStatusWindow() }
-        val sevenDay = windows.firstOrNull { it.isSevenDayStatusWindow() }
+        return windows.firstOrNull { it.isFiveHourStatusWindow() } to
+            windows.firstOrNull { it.isSevenDayStatusWindow() }
+    }
+
+    private fun QuotaWindow.displayablePercent(): Int? =
+        takeIf { it.hasDisplayableQuotaValue() && it.displayKind == QuotaWindowDisplayKind.Percent }
+            ?.displayPercent
+
+    private fun dualWindowStatusLines(state: CurrentQuotaState): List<NotificationText> {
+        val (fiveHour, sevenDay) = dualWindows(state) ?: return emptyList()
         return listOf(
             statusWindowText(R.string.notification_status_window_five_hour, fiveHour),
             statusWindowText(R.string.notification_status_window_seven_day, sevenDay),
@@ -263,9 +322,7 @@ class NotificationCoordinator(
         @StringRes labelResId: Int,
         window: QuotaWindow?,
     ): NotificationText {
-        val percent = window
-            ?.takeIf { it.hasDisplayableQuotaValue() && it.displayKind == QuotaWindowDisplayKind.Percent }
-            ?.displayPercent
+        val percent = window?.displayablePercent()
         val label = NotificationText(labelResId)
         return if (percent == null) {
             NotificationText(
@@ -452,7 +509,11 @@ class NotificationCoordinator(
         private const val STATUS_REFRESH_ALL_PENDING_INTENT_REQUEST_CODE = 12
         private const val QUOTA_ALERT_PENDING_INTENT_REQUEST_CODE = 21
         private const val ACCOUNT_ERROR_PENDING_INTENT_REQUEST_CODE = 31
-        private const val MAX_STATUS_ACCOUNTS = 2
+        /**
+         * Android's inbox style shows up to seven lines and drops one when the notification has
+         * actions; the status notification always carries "Refresh all".
+         */
+        private const val MAX_EXPANDED_LINES = 6
         private const val FIVE_HOUR_SECONDS = 5 * 60 * 60
         private const val SEVEN_DAY_SECONDS = 7 * 24 * 60 * 60
         private val FIVE_HOUR_WINDOW_IDS = setOf("five_hour", "claude_5h_window")

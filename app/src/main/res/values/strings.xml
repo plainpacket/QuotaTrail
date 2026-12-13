@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="widget_refresh_queued">Refresh queued. Starts when network and Android allow.</string>
     <string name="widget_config_expand">+</string>
     <string name="widget_config_collapse">−</string>
@@ -250,13 +250,18 @@
     <string name="notification_status_provider_only_format">%1$s</string>
     <string name="notification_status_provider_quota_format">%1$s %2$s</string>
     <string name="notification_status_provider_line_format">%1$s · %2$s</string>
-    <string name="notification_status_two_accounts_title_format">%1$s · %2$s</string>
-    <string name="notification_status_two_accounts_body_format">%1$s\n%2$s</string>
+    <string name="notification_status_accounts_inline_format">%1$s · %2$s</string>
+    <string name="notification_status_accounts_lines_format">%1$s\n%2$s</string>
+    <string name="notification_status_account_percent_format">%1$s %2$d%%</string>
+    <!-- Only shown when at least two accounts are folded, so the count is always plural. -->
+    <string name="notification_status_more_accounts_format" tools:ignore="PluralsCandidate">+%1$d more accounts</string>
     <string name="notification_status_window_five_hour">5h</string>
     <string name="notification_status_window_seven_day">7-day</string>
     <string name="notification_status_window_percent_format">%1$s %2$d%% · Renews %3$s</string>
     <string name="notification_status_window_percent_renewal_unavailable_format">%1$s %2$d%% · Renewal unavailable</string>
     <string name="notification_status_window_unavailable_format">%1$s — · Renewal unavailable</string>
+    <string name="notification_status_window_compact_format">%1$s %2$d%%</string>
+    <string name="notification_status_window_compact_unavailable_format">%1$s —</string>
     <string name="notification_status_two_windows_format">%1$s\n%2$s</string>
     <string name="notification_status_action_refresh_all">Refresh all</string>
     <string name="notification_status_refresh_queued">Refreshing all connected accounts…</string>

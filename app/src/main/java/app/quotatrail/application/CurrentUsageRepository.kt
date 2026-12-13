@@ -115,13 +115,12 @@ internal class CurrentUsageRepository(
         val accounts = providerAccountDao.listAll()
             .map { it.toDomain() }
             .filter { it.status != AccountStatus.Deleted }
-        val currentSelection = currentAccountReader.currentAccountSelection()
-        return ProviderRegistry.all.mapNotNull { provider ->
-            val providerAccounts = accounts.filter { it.providerId == provider.providerId }
-            providerAccounts.firstOrNull { account ->
-                currentSelection?.providerId == account.providerId &&
-                    currentSelection.localAccountId == account.localAccountId
-            } ?: providerAccounts.firstOrNull()
+        // "All connected accounts" means every account: grouped by provider, then in sign-in
+        // order, which is also the order AccountSurfaceLabels numbers them in.
+        return ProviderRegistry.all.flatMap { provider ->
+            accounts
+                .filter { it.providerId == provider.providerId }
+                .sortedWith(compareBy<ProviderAccount> { it.createdAt }.thenBy { it.localAccountId.value })
         }
     }
 

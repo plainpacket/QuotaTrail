@@ -5,10 +5,12 @@ import app.quotatrail.storage.local.dao.QuotaSnapshotDao
 import app.quotatrail.storage.local.dao.RefreshAttemptDao
 import app.quotatrail.storage.repository.toDomain
 import app.quotatrail.domain.model.AccountStatus
+import app.quotatrail.domain.model.AccountSurfaceLabels
 import app.quotatrail.domain.model.QuotaWindowId
 import app.quotatrail.domain.quota.CurrentQuotaStateFactory
 import app.quotatrail.domain.settings.NotificationPreferenceReader
 import app.quotatrail.domain.settings.NotificationPreferences
+import app.quotatrail.surfaces.widget.WIDGET_MAX_FIELDS
 import app.quotatrail.surfaces.widget.WidgetQuotaConfiguration
 import app.quotatrail.surfaces.widget.WidgetQuotaState
 import app.quotatrail.surfaces.widget.WidgetQuotaStateFactory
@@ -26,7 +28,7 @@ internal class WidgetProjectionRepository(
     private val clock: Clock,
 ) : WidgetQuotaStateLoader {
     override suspend fun loadWidgetQuotaState(configuration: WidgetQuotaConfiguration): WidgetQuotaState {
-        val configuredSlots = configuration.slots.filter { it.isComplete }.take(4)
+        val configuredSlots = configuration.slots.filter { it.isComplete }.take(WIDGET_MAX_FIELDS)
         if (configuredSlots.isEmpty()) {
             return widgetQuotaStateFactory.unconfigured(hasAccounts = hasSelectableAccount())
         }
@@ -55,10 +57,12 @@ internal class WidgetProjectionRepository(
                 ),
             )
         }
+        val accounts = providerAccountDao.listAll().map { it.toDomain() }
         return widgetQuotaStateFactory.createFromSlots(
             projections = projections,
             notificationPreferences = notificationPreferenceReader.notificationPreferences(),
-            hasAccounts = hasSelectableAccount(),
+            hasAccounts = accounts.any { it.status != AccountStatus.Deleted },
+            accountOrdinals = AccountSurfaceLabels.ordinals(accounts),
         )
     }
 

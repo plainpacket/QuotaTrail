@@ -169,6 +169,44 @@ class CurrentUsageRepositoryTest {
     }
 
     @Test
+    fun `default status notification loads every account in sign-in order`() = runTest {
+        withRepository { db, currentAccountReader, repository ->
+            db.providerAccountDao().upsert(account(providerId = "codex", localAccountId = "codex-local"))
+            db.providerAccountDao().upsert(
+                account(
+                    providerId = "claude",
+                    localAccountId = "claude-second",
+                    createdAt = Instant.parse("2026-05-02T00:00:00Z"),
+                ),
+            )
+            db.providerAccountDao().upsert(
+                account(
+                    providerId = "claude",
+                    localAccountId = "claude-first",
+                    createdAt = Instant.parse("2026-05-01T00:00:00Z"),
+                ),
+            )
+            db.providerAccountDao().upsert(
+                account(providerId = "claude", localAccountId = "claude-deleted", status = "deleted"),
+            )
+            // The current account no longer jumps the queue: the order matches the "#n" labels.
+            currentAccountReader.selection = CurrentAccountSelection(
+                ProviderId("claude"),
+                LocalAccountId("claude-second"),
+            )
+
+            val states = repository.loadStatusNotificationStates(
+                refreshedState = repository.loadCurrentState(),
+            )
+
+            assertEquals(
+                listOf("claude-first", "claude-second", "codex-local"),
+                states.map { it.account?.localAccountId?.value },
+            )
+        }
+    }
+
+    @Test
     fun `requested account state uses supplied account and window`() = runTest {
         withRepository { db, currentAccountReader, repository ->
             db.providerAccountDao().upsert(account(localAccountId = "local-1", displayName = "Current"))
@@ -239,6 +277,7 @@ class CurrentUsageRepositoryTest {
         providerId: String = "codex",
         localAccountId: String = "local-1",
         displayName: String = "Work",
+        createdAt: Instant = Instant.parse("2026-05-23T11:00:00Z"),
     ) = ProviderAccountEntity(
         localAccountId = localAccountId,
         providerId = providerId,
@@ -247,7 +286,7 @@ class CurrentUsageRepositoryTest {
         avatarInitial = displayName.first().uppercase(),
         avatarColorKey = localAccountId,
         status = status,
-        createdAt = Instant.parse("2026-05-23T11:00:00Z").toEpochMilli(),
+        createdAt = createdAt.toEpochMilli(),
         updatedAt = Instant.parse("2026-05-23T11:30:00Z").toEpochMilli(),
         lastSuccessfulRefreshAt = null,
     )

@@ -62,6 +62,49 @@ class WidgetProjectionRepositoryTest {
         }
     }
 
+    @Test
+    fun `all configured slots past four reach the widget and same-provider accounts are numbered`() = runTest {
+        withRepository { db, repository ->
+            db.providerAccountDao().upsert(account(localAccountId = "codex-1", displayName = "Codex", providerId = "codex"))
+            db.providerAccountDao().upsert(
+                account(
+                    localAccountId = "claude-b",
+                    displayName = "Personal",
+                    providerId = "claude",
+                    createdAt = Instant.parse("2026-05-01T00:00:00Z"),
+                ),
+            )
+            db.providerAccountDao().upsert(
+                account(
+                    localAccountId = "claude-a",
+                    displayName = "Team",
+                    providerId = "claude",
+                    createdAt = Instant.parse("2026-05-02T00:00:00Z"),
+                ),
+            )
+            listOf("codex" to "codex-1", "claude" to "claude-b", "claude" to "claude-a").forEach { (provider, id) ->
+                db.quotaSnapshotDao().insert(snapshot(snapshotId = "snapshot-$id", localAccountId = id, providerId = provider))
+            }
+
+            val config = WidgetQuotaConfiguration(
+                slots = listOf("codex" to "codex-1", "claude" to "claude-b", "claude" to "claude-a").flatMap { (provider, id) ->
+                    listOf(
+                        WidgetSlotConfiguration(provider, id, "five_hour"),
+                        WidgetSlotConfiguration(provider, id, "weekly"),
+                    )
+                },
+            )
+            val state = repository.loadWidgetQuotaState(config)
+
+            assertEquals(6, state.fields.size)
+            assertEquals(
+                listOf("Codex", "Codex", "Claude #1", "Claude #1", "Claude #2", "Claude #2"),
+                state.fields.map { it.providerName },
+            )
+            assertEquals(listOf("codex-1", "claude-b", "claude-a"), state.refreshAccountIds)
+        }
+    }
+
     private suspend fun withRepository(
         notificationPreferences: NotificationPreferences = NotificationPreferences(),
         block: suspend (QuotaTrailDatabase, WidgetProjectionRepository) -> Unit,
@@ -95,6 +138,7 @@ class WidgetProjectionRepositoryTest {
         localAccountId: String,
         displayName: String,
         providerId: String = "codex",
+        createdAt: Instant = Instant.parse("2026-05-23T11:00:00Z"),
     ) = ProviderAccountEntity(
         localAccountId = localAccountId,
         providerId = providerId,
@@ -103,7 +147,7 @@ class WidgetProjectionRepositoryTest {
         avatarInitial = displayName.first().toString(),
         avatarColorKey = localAccountId,
         status = "active",
-        createdAt = Instant.parse("2026-05-23T11:00:00Z").toEpochMilli(),
+        createdAt = createdAt.toEpochMilli(),
         updatedAt = Instant.parse("2026-05-23T11:30:00Z").toEpochMilli(),
         lastSuccessfulRefreshAt = null,
     )
