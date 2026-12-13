@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,8 @@ import app.quotatrail.presentation.components.InstrumentSurface
 import app.quotatrail.presentation.components.InstrumentSurfaceLevel
 import app.quotatrail.presentation.motion.AnimatedQuotaPercent
 import app.quotatrail.presentation.motion.MotionQuotaRail
+import app.quotatrail.presentation.quota.ResetUrgency
+import app.quotatrail.presentation.theme.QuotaTrailTheme
 import app.quotatrail.presentation.theme.TrailSpacing
 import app.quotatrail.presentation.theme.QuotaTrailTypography
 
@@ -160,8 +163,21 @@ private fun RenewalText(card: HomeQuotaCardUi) {
             stringResource(R.string.home_reset_at_format, formattedInstant(it))
         } ?: stringResource(R.string.home_reset_unavailable),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = resetUrgencyColor(ResetUrgency.of(card.windowId, card.resetAt))
+            ?: MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** Reset text tint: yellow under 3 days left, orange under 2, red under 1; null keeps the default. */
+@Composable
+private fun resetUrgencyColor(urgency: ResetUrgency): Color? {
+    val colors = QuotaTrailTheme.colors
+    return when (urgency) {
+        ResetUrgency.None -> null
+        ResetUrgency.Soon -> if (colors.isDark) Color(0xFFFFD866) else Color(0xFF8A6D00)
+        ResetUrgency.Sooner -> colors.warning
+        ResetUrgency.Imminent -> colors.danger
+    }
 }
 
 @Composable

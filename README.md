@@ -63,6 +63,10 @@ sizes but drops the space between rows, so two rows tall fit six slots and three
 Slots fill the grid row by row, so a pair of slots (for example one account's 5-hour and weekly
 windows) stays on one row.
 
+Reset times of windows longer than a day (weekly, 7-day, monthly) change color as the reset nears,
+on the widget and the Home screen: yellow under 3 days left, orange under 2 days, red under 1 day.
+5-hour and daily windows always reset within a day, so they keep the default color.
+
 Enable notifications in Android to use the ongoing status display and alerts. The ongoing
 notification lists every connected account. The notification and widget show the name you gave an
 account. Unnamed accounts of a provider with several accounts are numbered in sign-in order

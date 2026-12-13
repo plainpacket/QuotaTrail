@@ -44,6 +44,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as UnitColorProvider
 import app.quotatrail.QuotaTrailActivity
 import app.quotatrail.R
+import app.quotatrail.presentation.quota.ResetUrgency
 import app.quotatrail.presentation.navigation.QuotaTrailLaunchDestination
 import app.quotatrail.presentation.navigation.QuotaTrailDestination
 import java.time.Instant
@@ -157,7 +158,7 @@ private fun CompactWideCell(context: Context, field: WidgetField?, modifier: Gla
         if (field == null) return@Row
         Column(modifier = GlanceModifier.defaultWeight()) {
             CompactCellLabel(field.titleText(context))
-            CompactCellLabel(field.cellResetText(context).orEmpty())
+            CompactCellLabel(field.cellResetText(context).orEmpty(), field.resetTextProvider())
         }
         Spacer(GlanceModifier.width(4.dp))
         CompactCellValue(context, field)
@@ -174,15 +175,15 @@ private fun CompactStackedCell(context: Context, field: WidgetField?, modifier: 
         if (field == null) return@Column
         CompactCellLabel(field.titleText(context))
         CompactCellValue(context, field)
-        CompactCellLabel(field.cellResetText(context).orEmpty())
+        CompactCellLabel(field.cellResetText(context).orEmpty(), field.resetTextProvider())
     }
 }
 
 @Composable
-private fun CompactCellLabel(text: String) {
+private fun CompactCellLabel(text: String, color: UnitColorProvider = WidgetMutedTextProvider) {
     Text(
         text = text,
-        style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+        style = TextStyle(color = color, fontSize = 9.sp, fontWeight = FontWeight.Medium),
         maxLines = 1,
     )
 }
@@ -486,7 +487,7 @@ private fun GridFieldCell(
                 Text(
                     text = field.compactResetTime(context).orEmpty(),
                     modifier = GlanceModifier.padding(top = 1.dp),
-                    style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = field.resetTextProvider(), fontSize = 9.sp, fontWeight = FontWeight.Medium),
                     maxLines = 1,
                 )
             }
@@ -507,7 +508,7 @@ private fun GridFieldCell(
             Text(
                 text = field.resetLine(context).orEmpty(),
                 modifier = GlanceModifier.padding(top = 1.dp),
-                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = field.resetTextProvider(), fontSize = 9.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
         }
@@ -543,7 +544,7 @@ private fun RowScope.FieldCellOrHint(context: Context, field: WidgetField?) {
             Text(
                 text = field.resetLine(context).orEmpty(),
                 modifier = GlanceModifier.padding(top = 1.dp),
-                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = field.resetTextProvider(), fontSize = 9.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
         }
@@ -666,6 +667,15 @@ private fun WidgetField.resetLine(context: Context): String? =
 /** Bare reset stamp (short date + time) without the "Reset" prefix — for the narrow header/grid cells. */
 private fun WidgetField.compactResetTime(context: Context): String? =
     resetAt?.formatShortDateTime(context)
+
+/** Reset text tint: muted until the reset is under 3 days away, then yellow, orange and red. */
+private fun WidgetField.resetTextProvider(now: Instant = Instant.now()): UnitColorProvider =
+    when (ResetUrgency.of(windowId, resetAt, now)) {
+        ResetUrgency.None -> WidgetMutedTextProvider
+        ResetUrgency.Soon -> ColorProvider(day = Color(0xFF8A6D00), night = Color(0xFFFFD866))
+        ResetUrgency.Sooner -> ColorProvider(day = Color(0xFFB96517), night = Color(0xFFFFB86A))
+        ResetUrgency.Imminent -> ColorProvider(day = Color(0xFFB54444), night = Color(0xFFFF8A84))
+    }
 
 /** Shortest reset text for compact cells: the time when it is within a day, else the date. */
 private fun WidgetField.cellResetText(context: Context, now: Instant = Instant.now()): String? {
