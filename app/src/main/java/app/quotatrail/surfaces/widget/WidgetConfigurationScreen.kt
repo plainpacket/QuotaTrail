@@ -19,6 +19,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +41,7 @@ import app.quotatrail.domain.model.ProviderAccount
 import app.quotatrail.presentation.theme.QuotaTrailShapes
 import app.quotatrail.presentation.theme.TrailSpacing
 import app.quotatrail.providers.ProviderRegistry
+import kotlin.math.roundToInt
 
 internal data class WidgetWindowOption(
     val windowId: String,
@@ -51,6 +54,7 @@ internal data class WidgetConfigurationScreenState(
     val defaultWindowId: String = FIVE_HOUR_WINDOW_ID,
     val currentAccountId: String? = null,
     val windowOptionsByAccount: Map<String, List<WidgetWindowOption>> = emptyMap(),
+    val displayOptions: WidgetDisplayOptions = WidgetDisplayOptions(),
 ) {
     fun slot(index: Int): WidgetSlotConfiguration? = slots.getOrNull(index)?.takeIf { it.isComplete }
 
@@ -87,7 +91,7 @@ internal fun WidgetConfigurationRoute(
     appWidgetId: Int,
     loadState: suspend () -> WidgetConfigurationScreenState,
     onCancel: () -> Unit,
-    onSave: (List<WidgetSlotConfiguration>) -> Unit,
+    onSave: (List<WidgetSlotConfiguration>, WidgetDisplayOptions) -> Unit,
 ) {
     var state by remember(appWidgetId) { mutableStateOf<WidgetConfigurationScreenState?>(null) }
     var expandedSlot by remember(appWidgetId) { mutableStateOf(0) }
@@ -136,10 +140,11 @@ internal fun WidgetConfigurationRoute(
             state = updated
             expandedSlot = updated.slots.lastIndex
         },
+        onDisplayOptionsChanged = { state = currentState.copy(displayOptions = it.coerced()) },
         onCancel = onCancel,
         onSave = {
             isSaving = true
-            onSave(currentState.slots.filter(WidgetSlotConfiguration::isComplete))
+            onSave(currentState.slots.filter(WidgetSlotConfiguration::isComplete), currentState.displayOptions)
         },
     )
 }
@@ -167,6 +172,7 @@ private fun WidgetConfigurationScreen(
     onWindowSelected: (Int, String) -> Unit,
     onSlotCleared: (Int) -> Unit,
     onSlotAdded: () -> Unit,
+    onDisplayOptionsChanged: (WidgetDisplayOptions) -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -211,6 +217,11 @@ private fun WidgetConfigurationScreen(
                 stringResource(R.string.widget_config_size_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DisplayOptionsEditor(
+                options = state.displayOptions,
+                enabled = !isSaving,
+                onChange = onDisplayOptionsChanged,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -321,6 +332,86 @@ private fun SlotEditor(
         }
     }
 }
+
+@Composable
+private fun DisplayOptionsEditor(
+    options: WidgetDisplayOptions,
+    enabled: Boolean,
+    onChange: (WidgetDisplayOptions) -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = QuotaTrailShapes.instrument,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(TrailSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(TrailSpacing.xs),
+        ) {
+            Text(stringResource(R.string.widget_config_display_title), style = MaterialTheme.typography.titleMedium)
+            ScaleSlider(R.string.widget_config_label_size, options.labelScalePercent, enabled) {
+                onChange(options.copy(labelScalePercent = it))
+            }
+            ScaleSlider(R.string.widget_config_value_size, options.valueScalePercent, enabled) {
+                onChange(options.copy(valueScalePercent = it))
+            }
+            ScaleSlider(R.string.widget_config_reset_size, options.resetScalePercent, enabled) {
+                onChange(options.copy(resetScalePercent = it))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = TrailSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TrailSpacing.sm),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.widget_config_usage_bar), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        stringResource(R.string.widget_config_usage_bar_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = options.showUsageBar,
+                    onCheckedChange = { onChange(options.copy(showUsageBar = it)) },
+                    enabled = enabled,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScaleSlider(
+    @StringRes labelResId: Int,
+    percent: Int,
+    enabled: Boolean,
+    onChange: (Int) -> Unit,
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(labelResId), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.widget_config_scale_percent, percent),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = percent.toFloat(),
+            onValueChange = { onChange(WidgetDisplayOptions.coerceScale(it.roundToInt())) },
+            valueRange = WidgetDisplayOptions.MIN_SCALE_PERCENT.toFloat()..WidgetDisplayOptions.MAX_SCALE_PERCENT.toFloat(),
+            steps = SCALE_SLIDER_STEPS,
+            enabled = enabled,
+        )
+    }
+}
+
+/** Stops between the ends of the slider: one per 10% from 80% to 200%. */
+private const val SCALE_SLIDER_STEPS =
+    (WidgetDisplayOptions.MAX_SCALE_PERCENT - WidgetDisplayOptions.MIN_SCALE_PERCENT) /
+        WidgetDisplayOptions.SCALE_STEP_PERCENT - 1
 
 @Composable
 private fun AccountOptionRow(

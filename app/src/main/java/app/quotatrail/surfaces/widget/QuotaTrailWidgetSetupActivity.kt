@@ -62,7 +62,7 @@ class QuotaTrailWidgetSetupActivity : ComponentActivity() {
                     appWidgetId = appWidgetId,
                     loadState = { loadConfigurationState(appWidgetId) },
                     onCancel = { finish() },
-                    onSave = { slots -> saveConfiguration(appWidgetId, slots) },
+                    onSave = { slots, displayOptions -> saveConfiguration(appWidgetId, slots, displayOptions) },
                 )
             }
         }
@@ -139,12 +139,14 @@ class QuotaTrailWidgetSetupActivity : ComponentActivity() {
                 defaultWindowId = defaultWindowId,
                 currentAccountId = accounts.currentAccountId?.value,
                 windowOptionsByAccount = windowOptionsByAccount,
+                displayOptions = preferences.toWidgetDisplayOptions(),
             )
         }
 
     private fun saveConfiguration(
         appWidgetId: Int,
         slots: List<WidgetSlotConfiguration>,
+        displayOptions: WidgetDisplayOptions,
     ) {
         activityScope.launch {
             val app = application as QuotaTrailApplication
@@ -156,6 +158,7 @@ class QuotaTrailWidgetSetupActivity : ComponentActivity() {
             }
             updateAppWidgetState(this@QuotaTrailWidgetSetupActivity, glanceId) { preferences ->
                 preferences.writeWidgetQuotaConfiguration(configuration)
+                preferences.writeWidgetDisplayOptions(displayOptions)
                 preferences.writeWidgetQuotaState(widgetState)
             }
             QuotaTrailWidget().update(this@QuotaTrailWidgetSetupActivity, glanceId)

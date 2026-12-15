@@ -88,6 +88,29 @@ class WidgetQuotaStatePreferencesTest {
     }
 
     @Test
+    fun `display options default to normal text with the usage bar and round trip`() {
+        assertEquals(WidgetDisplayOptions(), mutablePreferencesOf().toWidgetDisplayOptions())
+
+        val options = WidgetDisplayOptions(
+            labelScalePercent = 140,
+            valueScalePercent = 120,
+            resetScalePercent = 160,
+            showUsageBar = false,
+        )
+        val prefs = mutablePreferencesOf().apply { writeWidgetDisplayOptions(options) }
+        assertEquals(options, prefs.toWidgetDisplayOptions())
+    }
+
+    @Test
+    fun `display option scales snap to ten percent steps within range`() {
+        val options = WidgetDisplayOptions(labelScalePercent = 10, valueScalePercent = 500, resetScalePercent = 134)
+            .coerced()
+        assertEquals(80, options.labelScalePercent)
+        assertEquals(200, options.valueScalePercent)
+        assertEquals(130, options.resetScalePercent)
+    }
+
+    @Test
     fun `clearing matching account resets to unconfigured`() {
         val state = WidgetQuotaState(
             status = WidgetQuotaStatus.Fresh,

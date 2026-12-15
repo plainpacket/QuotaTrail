@@ -324,6 +324,13 @@
     <string name="widget_config_remove_slot">Remove slot</string>
     <string name="widget_config_add_slot">+ Add slot %1$d of %2$d</string>
     <string name="widget_config_size_hint">More slots than the widget size holds switch it to a compact grid: two slots per row, and a two-row widget shows up to 6. Resize the widget to see more.</string>
+    <string name="widget_config_display_title">Display</string>
+    <string name="widget_config_label_size">Label text</string>
+    <string name="widget_config_value_size">Value text</string>
+    <string name="widget_config_reset_size">Reset time text</string>
+    <string name="widget_config_scale_percent">%1$d%%</string>
+    <string name="widget_config_usage_bar">Usage bar</string>
+    <string name="widget_config_usage_bar_description">The fill is the share used; full means the limit is used up. The tick marks how much of the 5-hour or 7-day window has passed, where usage would be at an even pace. Fill past the tick turns orange.</string>
     <string name="widget_config_loading">Loading widget settings…</string>
     <string name="widget_config_account_section">Account</string>
     <string name="widget_config_no_accounts">No saved account yet. Add an account in QuotaTrail first.</string>

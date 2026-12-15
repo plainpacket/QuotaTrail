@@ -30,6 +30,40 @@ data class WidgetQuotaConfiguration(
         slots.any { it.accountMatches(providerId, localAccountId) }
 }
 
+/**
+ * Per-widget display settings: text size of slot labels, values and reset times as a percent of
+ * the default, and whether slots show the usage bar.
+ */
+data class WidgetDisplayOptions(
+    val labelScalePercent: Int = DEFAULT_SCALE_PERCENT,
+    val valueScalePercent: Int = DEFAULT_SCALE_PERCENT,
+    val resetScalePercent: Int = DEFAULT_SCALE_PERCENT,
+    val showUsageBar: Boolean = true,
+) {
+    val labelScale: Float get() = labelScalePercent / 100f
+    val valueScale: Float get() = valueScalePercent / 100f
+    val resetScale: Float get() = resetScalePercent / 100f
+
+    fun coerced(): WidgetDisplayOptions = copy(
+        labelScalePercent = coerceScale(labelScalePercent),
+        valueScalePercent = coerceScale(valueScalePercent),
+        resetScalePercent = coerceScale(resetScalePercent),
+    )
+
+    companion object {
+        const val DEFAULT_SCALE_PERCENT = 100
+        const val MIN_SCALE_PERCENT = 80
+        const val MAX_SCALE_PERCENT = 200
+        const val SCALE_STEP_PERCENT = 10
+
+        fun coerceScale(percent: Int): Int {
+            val clamped = percent.coerceIn(MIN_SCALE_PERCENT, MAX_SCALE_PERCENT)
+            val steps = Math.round((clamped - MIN_SCALE_PERCENT) / SCALE_STEP_PERCENT.toFloat())
+            return MIN_SCALE_PERCENT + steps * SCALE_STEP_PERCENT
+        }
+    }
+}
+
 fun interface WidgetQuotaStateLoader {
     suspend fun loadWidgetQuotaState(configuration: WidgetQuotaConfiguration): WidgetQuotaState
 }

@@ -54,6 +54,22 @@ internal fun MutablePreferences.writeWidgetQuotaConfiguration(configuration: Wid
     }
 }
 
+internal fun Preferences.toWidgetDisplayOptions(): WidgetDisplayOptions =
+    WidgetDisplayOptions(
+        labelScalePercent = this[WidgetQuotaPreferenceKeys.labelScalePercent] ?: WidgetDisplayOptions.DEFAULT_SCALE_PERCENT,
+        valueScalePercent = this[WidgetQuotaPreferenceKeys.valueScalePercent] ?: WidgetDisplayOptions.DEFAULT_SCALE_PERCENT,
+        resetScalePercent = this[WidgetQuotaPreferenceKeys.resetScalePercent] ?: WidgetDisplayOptions.DEFAULT_SCALE_PERCENT,
+        showUsageBar = this[WidgetQuotaPreferenceKeys.showUsageBar] ?: true,
+    ).coerced()
+
+internal fun MutablePreferences.writeWidgetDisplayOptions(options: WidgetDisplayOptions) {
+    val coerced = options.coerced()
+    this[WidgetQuotaPreferenceKeys.labelScalePercent] = coerced.labelScalePercent
+    this[WidgetQuotaPreferenceKeys.valueScalePercent] = coerced.valueScalePercent
+    this[WidgetQuotaPreferenceKeys.resetScalePercent] = coerced.resetScalePercent
+    this[WidgetQuotaPreferenceKeys.showUsageBar] = coerced.showUsageBar
+}
+
 internal fun MutablePreferences.writeWidgetQuotaState(state: WidgetQuotaState) {
     this[WidgetQuotaPreferenceKeys.status] = state.status.name
     this[WidgetQuotaPreferenceKeys.providerName] = state.providerName
@@ -196,6 +212,10 @@ internal object WidgetQuotaPreferenceKeys {
     val hasAccounts = booleanPreferencesKey("widget_has_accounts")
     val lastUpdatedAt = stringPreferencesKey("widget_last_updated_at")
     val fieldCount = intPreferencesKey("widget_field_count")
+    val labelScalePercent = intPreferencesKey("widget_label_scale_percent")
+    val valueScalePercent = intPreferencesKey("widget_value_scale_percent")
+    val resetScalePercent = intPreferencesKey("widget_reset_scale_percent")
+    val showUsageBar = booleanPreferencesKey("widget_show_usage_bar")
     fun configSlotProviderId(i: Int) = stringPreferencesKey("widget_config_slot_${i}_provider_id")
     fun configSlotAccountId(i: Int) = stringPreferencesKey("widget_config_slot_${i}_account_id")
     fun configSlotWindowId(i: Int) = stringPreferencesKey("widget_config_slot_${i}_window_id")

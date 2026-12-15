@@ -67,6 +67,12 @@ Reset times of windows longer than a day (weekly, 7-day, monthly) change color a
 on the widget and the Home screen: yellow under 3 days left, orange under 2 days, red under 1 day.
 5-hour and daily windows always reset within a day, so they keep the default color.
 
+Each slot shows a usage bar under its value. The fill is the share of the limit used, so a full
+bar means the limit is used up. A tick marks how much of the 5-hour or 7-day window has passed:
+spending at an even pace, the fill would sit at the tick. Fill past the tick turns orange.
+Long-press the widget and open its settings to change the size of label, value and reset-time
+text (80% to 200%) or to hide the bar.
+
 Enable notifications in Android to use the ongoing status display and alerts. The ongoing
 notification lists every connected account. The notification and widget show the name you gave an
 account. Unnamed accounts of a provider with several accounts are numbered in sign-in order

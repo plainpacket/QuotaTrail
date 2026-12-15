@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -44,6 +47,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider as UnitColorProvider
 import app.quotatrail.QuotaTrailActivity
 import app.quotatrail.R
+import app.quotatrail.presentation.quota.QuotaWindowPace
 import app.quotatrail.presentation.quota.ResetUrgency
 import app.quotatrail.presentation.navigation.QuotaTrailLaunchDestination
 import app.quotatrail.presentation.navigation.QuotaTrailDestination
@@ -59,12 +63,14 @@ class QuotaTrailWidget : GlanceAppWidget() {
         provideContent {
             val preferences = currentState<Preferences>()
             val widgetSize = LocalSize.current
-            QuotaTrailWidgetContent(
-                context = context,
-                state = preferences.toWidgetQuotaState(),
-                widgetSize = widgetSize,
-                layoutVariant = WidgetLayoutVariant.fromSize(widgetSize),
-            )
+            CompositionLocalProvider(LocalWidgetDisplayOptions provides preferences.toWidgetDisplayOptions()) {
+                QuotaTrailWidgetContent(
+                    context = context,
+                    state = preferences.toWidgetQuotaState(),
+                    widgetSize = widgetSize,
+                    layoutVariant = WidgetLayoutVariant.fromSize(widgetSize),
+                )
+            }
         }
     }
 }
@@ -151,17 +157,20 @@ private fun CompactGridContent(context: Context, state: WidgetQuotaState, varian
 /** Wide compact cell: label over reset time on the left, the value on the right, one line tall. */
 @Composable
 private fun CompactWideCell(context: Context, field: WidgetField?, modifier: GlanceModifier) {
-    Row(
+    Column(
         modifier = modifier.padding(horizontal = 8.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        if (field == null) return@Row
-        Column(modifier = GlanceModifier.defaultWeight()) {
-            CompactCellLabel(field.titleText(context))
-            CompactCellLabel(field.cellResetText(context).orEmpty(), field.resetTextProvider())
+        if (field == null) return@Column
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                CompactCellLabel(field.titleText(context))
+                CompactCellLabel(field.cellResetText(context).orEmpty(), field.resetTextProvider(), isReset = true)
+            }
+            Spacer(GlanceModifier.width(4.dp))
+            CompactCellValue(context, field)
         }
-        Spacer(GlanceModifier.width(4.dp))
-        CompactCellValue(context, field)
+        WidgetUsageBar(context, field)
     }
 }
 
@@ -175,15 +184,20 @@ private fun CompactStackedCell(context: Context, field: WidgetField?, modifier: 
         if (field == null) return@Column
         CompactCellLabel(field.titleText(context))
         CompactCellValue(context, field)
-        CompactCellLabel(field.cellResetText(context).orEmpty(), field.resetTextProvider())
+        WidgetUsageBar(context, field)
+        CompactCellLabel(field.cellResetText(context).orEmpty(), field.resetTextProvider(), isReset = true)
     }
 }
 
 @Composable
-private fun CompactCellLabel(text: String, color: UnitColorProvider = WidgetMutedTextProvider) {
+private fun CompactCellLabel(
+    text: String,
+    color: UnitColorProvider = WidgetMutedTextProvider,
+    isReset: Boolean = false,
+) {
     Text(
         text = text,
-        style = TextStyle(color = color, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+        style = TextStyle(color = color, fontSize = if (isReset) resetSp(9f) else labelSp(9f), fontWeight = FontWeight.Medium),
         maxLines = 1,
     )
 }
@@ -192,7 +206,7 @@ private fun CompactCellLabel(text: String, color: UnitColorProvider = WidgetMute
 private fun CompactCellValue(context: Context, field: WidgetField) {
     Text(
         text = field.valueText(context),
-        style = TextStyle(color = field.tone.percentProvider(), fontSize = 28.sp, fontWeight = FontWeight.Bold),
+        style = TextStyle(color = field.tone.percentProvider(), fontSize = valueSp(28f), fontWeight = FontWeight.Bold),
         maxLines = 1,
     )
 }
@@ -223,19 +237,19 @@ private fun ThreeByOneContent(context: Context, state: WidgetQuotaState) {
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = state.privacySafeTitle(),
-                style = TextStyle(color = WidgetTextProvider, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WidgetTextProvider, fontSize = labelSp(13f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
             Text(
                 text = state.headerStatusResetLine(context, field),
                 modifier = GlanceModifier.padding(top = 2.dp),
-                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WidgetMutedTextProvider, fontSize = labelSp(10f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
             Text(
                 text = state.lastUpdatedLabel(context, compact = true),
                 modifier = GlanceModifier.padding(top = 1.dp),
-                style = TextStyle(color = WidgetPercentMutedProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WidgetPercentMutedProvider, fontSize = labelSp(8f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
         }
@@ -371,18 +385,18 @@ private fun WidgetHeaderRow(
         Text(
             text = state.privacySafeTitle(),
             modifier = GlanceModifier.defaultWeight(),
-            style = TextStyle(color = WidgetTextProvider, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = WidgetTextProvider, fontSize = headerSp(12f), fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
         Text(
             text = state.statusLabel(context),
-            style = TextStyle(color = state.tone.statusAccentProvider(), fontSize = 10.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = state.tone.statusAccentProvider(), fontSize = headerSp(10f), fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
         Spacer(GlanceModifier.width(8.dp))
         Text(
             text = state.lastUpdatedLabel(context),
-            style = TextStyle(color = WidgetPercentMutedProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = WidgetPercentMutedProvider, fontSize = headerSp(8f), fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
         Spacer(GlanceModifier.width(3.dp))
@@ -403,20 +417,20 @@ private fun QuadrantHeader(context: Context, state: WidgetQuotaState, modifier: 
                 WidgetBrandIcon(state, sizeDp = 16)
                 Text(
                     text = state.privacySafeTitle(),
-                    style = TextStyle(color = WidgetTextProvider, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetTextProvider, fontSize = headerSp(12f), fontWeight = FontWeight.Medium),
                     maxLines = 1,
                 )
             }
             Text(
                 text = state.statusLabel(context),
                 modifier = GlanceModifier.padding(top = 4.dp),
-                style = TextStyle(color = state.tone.statusAccentProvider(), fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = state.tone.statusAccentProvider(), fontSize = headerSp(10f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
             Text(
                 text = state.lastUpdatedLabel(context),
                 modifier = GlanceModifier.padding(top = 2.dp),
-                style = TextStyle(color = WidgetPercentMutedProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WidgetPercentMutedProvider, fontSize = headerSp(8f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
             WidgetRefreshControl(context, state)
@@ -475,49 +489,53 @@ private fun GridFieldCell(
             Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                 Text(
                     text = field.titleText(context),
-                    style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetMutedTextProvider, fontSize = labelSp(9f), fontWeight = FontWeight.Medium),
                     maxLines = 1,
                 )
                 Text(
                     text = field.valueText(context),
                     modifier = GlanceModifier.padding(top = 2.dp),
-                    style = TextStyle(color = field.tone.percentProvider(), fontSize = 30.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = field.tone.percentProvider(), fontSize = valueSp(30f), fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )
+                WidgetUsageBar(context, field)
                 Text(
                     text = field.compactResetTime(context).orEmpty(),
                     modifier = GlanceModifier.padding(top = 1.dp),
-                    style = TextStyle(color = field.resetTextProvider(), fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = field.resetTextProvider(), fontSize = resetSp(9f), fontWeight = FontWeight.Medium),
                     maxLines = 1,
                 )
             }
         }
         return
     }
-    Row(
+    Column(
         modifier = modifier.fillMaxHeight().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.Vertical.CenterVertically) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Vertical.CenterVertically) {
+            Column(modifier = GlanceModifier.defaultWeight(), verticalAlignment = Alignment.Vertical.CenterVertically) {
+                Text(
+                    text = field.titleText(context),
+                    style = TextStyle(color = WidgetMutedTextProvider, fontSize = labelSp(9f), fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                )
+                // Blank reset slot kept for height parity so big numbers line up across cells.
+                Text(
+                    text = field.resetLine(context).orEmpty(),
+                    modifier = GlanceModifier.padding(top = 1.dp),
+                    style = TextStyle(color = field.resetTextProvider(), fontSize = resetSp(9f), fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                )
+            }
+            Spacer(GlanceModifier.width(6.dp))
             Text(
-                text = field.titleText(context),
-                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
-                maxLines = 1,
-            )
-            // Blank reset slot kept for height parity so big numbers line up across cells.
-            Text(
-                text = field.resetLine(context).orEmpty(),
-                modifier = GlanceModifier.padding(top = 1.dp),
-                style = TextStyle(color = field.resetTextProvider(), fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                text = field.valueText(context),
+                style = TextStyle(color = field.tone.percentProvider(), fontSize = valueSp(28f), fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
         }
-        Spacer(GlanceModifier.width(6.dp))
-        Text(
-            text = field.valueText(context),
-            style = TextStyle(color = field.tone.percentProvider(), fontSize = 28.sp, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-        )
+        WidgetUsageBar(context, field)
     }
 }
 
@@ -537,21 +555,21 @@ private fun RowScope.FieldCellOrHint(context: Context, field: WidgetField?) {
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = field.titleText(context),
-                style = TextStyle(color = WidgetMutedTextProvider, fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = WidgetMutedTextProvider, fontSize = labelSp(9f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
             // Blank reset slot kept for height parity so big numbers line up across cells.
             Text(
                 text = field.resetLine(context).orEmpty(),
                 modifier = GlanceModifier.padding(top = 1.dp),
-                style = TextStyle(color = field.resetTextProvider(), fontSize = 9.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = field.resetTextProvider(), fontSize = resetSp(9f), fontWeight = FontWeight.Medium),
                 maxLines = 1,
             )
         }
         Spacer(GlanceModifier.width(4.dp))
         Text(
             text = field.valueText(context),
-            style = TextStyle(color = field.tone.percentProvider(), fontSize = 28.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = field.tone.percentProvider(), fontSize = valueSp(28f), fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
     }
@@ -568,12 +586,12 @@ private fun FieldValueColumn(
     Column(modifier = modifier, horizontalAlignment = alignment, verticalAlignment = Alignment.Vertical.CenterVertically) {
         Text(
             text = field.titleText(context),
-            style = TextStyle(color = WidgetMutedTextProvider, fontSize = 8.sp, fontWeight = FontWeight.Medium),
+            style = TextStyle(color = WidgetMutedTextProvider, fontSize = labelSp(8f), fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
         Text(
             text = field.valueText(context),
-            style = TextStyle(color = field.tone.percentProvider(), fontSize = valueSizeSp.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = field.tone.percentProvider(), fontSize = valueSp(valueSizeSp.toFloat()), fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
     }
@@ -667,6 +685,52 @@ private fun WidgetField.resetLine(context: Context): String? =
 /** Bare reset stamp (short date + time) without the "Reset" prefix — for the narrow header/grid cells. */
 private fun WidgetField.compactResetTime(context: Context): String? =
     resetAt?.formatShortDateTime(context)
+
+/** Display options of the widget being drawn; read through [labelSp], [valueSp], [resetSp]. */
+internal val LocalWidgetDisplayOptions = staticCompositionLocalOf { WidgetDisplayOptions() }
+
+@Composable
+private fun labelSp(base: Float): TextUnit = (base * LocalWidgetDisplayOptions.current.labelScale).sp
+
+/** Header text follows the label size but grows at most 20%, so the header row keeps its title. */
+@Composable
+private fun headerSp(base: Float): TextUnit =
+    (base * LocalWidgetDisplayOptions.current.labelScale.coerceAtMost(HEADER_MAX_SCALE)).sp
+
+private const val HEADER_MAX_SCALE = 1.2f
+
+@Composable
+private fun valueSp(base: Float): TextUnit = (base * LocalWidgetDisplayOptions.current.valueScale).sp
+
+@Composable
+private fun resetSp(base: Float): TextUnit = (base * LocalWidgetDisplayOptions.current.resetScale).sp
+
+/**
+ * Usage bar under a slot's value: fill = used share, tick = elapsed share of the window. Hidden
+ * for balances, unknown values and when turned off in the widget settings.
+ */
+@Composable
+private fun WidgetUsageBar(context: Context, field: WidgetField) {
+    if (!LocalWidgetDisplayOptions.current.showUsageBar || field.isBalance) return
+    val remaining = field.percent ?: return
+    // Two slots per row in every layout that draws a bar; the bitmap is scaled to the cell width.
+    val widthDp = (LocalSize.current.width.value / 2f - USAGE_BAR_CELL_INSET_DP).coerceAtLeast(40f)
+    Image(
+        provider = ImageProvider(
+            WidgetUsageBarRenderer.render(
+                context = context,
+                usedPercent = 100 - remaining,
+                elapsedFraction = QuotaWindowPace.elapsedFraction(field.windowId, field.resetAt),
+                widthDp = widthDp,
+            ),
+        ),
+        contentDescription = null,
+        modifier = GlanceModifier.fillMaxWidth().height(WidgetUsageBarRenderer.HEIGHT_DP.dp).padding(top = 1.dp),
+        contentScale = ContentScale.FillBounds,
+    )
+}
+
+private const val USAGE_BAR_CELL_INSET_DP = 24f
 
 /** Reset text tint: muted until the reset is under 3 days away, then yellow, orange and red. */
 private fun WidgetField.resetTextProvider(now: Instant = Instant.now()): UnitColorProvider =
