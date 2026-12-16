@@ -45,3 +45,14 @@ The manual workflow accepts an existing tag; it does not publish an arbitrary br
 Keep the existing signing key in repository secrets. The workflow checks its public certificate
 fingerprint so users can install updates without uninstalling. Never change this key as a routine
 version bump. Font binaries require their bundled copyright and SIL OFL notices in every APK.
+
+## README screenshots
+
+The images in `docs/screenshots/` are rendered from made-up demo data, not captured from a device
+or a real account. Regenerate them after a visible change:
+
+```sh
+./gradlew testDebugUnitTest --tests '*ReadmeScreenshotGenerator*' -Pquotatrail.screenshots=$PWD/docs/screenshots
+```
+
+Without the property the generator is skipped, so ordinary test runs do not touch the images.

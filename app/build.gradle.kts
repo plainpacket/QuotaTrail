@@ -140,6 +140,8 @@ tasks.withType<Test>().configureEach {
         systemProperty("robolectric.dependency.dir", dependencyDirectory.absolutePath)
         systemProperty("user.home", sandboxHome.absolutePath)
         systemProperty("java.io.tmpdir", sandboxTemp.absolutePath)
+        // README screenshots render only when an output directory is given (see ReadmeScreenshotGenerator).
+        providers.gradleProperty("quotatrail.screenshots").orNull?.let { systemProperty("quotatrail.screenshots", it) }
     }
 }
 

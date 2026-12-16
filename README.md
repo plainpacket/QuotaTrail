@@ -12,7 +12,7 @@ account data is available in the app, an optional home-screen widget, and an ong
 
 | Claude | Codex | Accounts | Widget |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/home-light.png" width="180" alt="QuotaTrail Claude dashboard in light mode" /> | <img src="docs/screenshots/home-codex-light.png" width="180" alt="QuotaTrail Codex dashboard in light mode" /> | <img src="docs/screenshots/accounts-light.png" width="180" alt="QuotaTrail accounts screen in light mode" /> | <img src="docs/screenshots/widget-phone.jpg" width="180" alt="QuotaTrail widget on an Android home screen" /> |
+| <img src="docs/screenshots/home-light.png" width="180" alt="QuotaTrail Claude dashboard in light mode" /> | <img src="docs/screenshots/home-codex-light.png" width="180" alt="QuotaTrail Codex dashboard in light mode" /> | <img src="docs/screenshots/accounts-light.png" width="180" alt="QuotaTrail accounts screen in light mode" /> | <img src="docs/screenshots/widget.png" width="280" alt="QuotaTrail widget with six slots and usage bars" /> |
 
 <details>
 <summary>Dark mode</summary>
